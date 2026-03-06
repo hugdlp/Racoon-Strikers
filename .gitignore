@@ -1,0 +1,37 @@
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Mm]emoryCaptures/
+/[Uu]serSettings/
+
+# Ne pas ignorer les fichiers .meta (crucial pour Unity)
+!/[Aa]ssets/**/*.meta
+
+# Fichiers de solution IDE (générés localement)
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.opendb
+*.VC.db
+
+# OS spécifiques
+.DS_Store
+Thumbs.db
+
+# Crash reports
+sysinfo.txt
+
+# Dossiers spécifiques aux builds Android/iOS
+/[Aa]ssets/[Aa]ddressableAssetsData/*/*.bin*
+/[Aa]ssets/[Ss]treamingAssets/aa/*

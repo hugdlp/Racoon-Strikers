@@ -1,62 +1,28 @@
-using Assets.Scripts.Puck;
 using UnityEngine;
 
 namespace Assets.Scripts.PlayerZones
 {
-    [RequireComponent(typeof(SphereCollider))]
-    public class ShootTriggerController : MonoBehaviour
+    public class ShootTriggerController : BaseTriggerController
     {
-
         [SerializeField] private float baseRadius = 1.5f;
         [SerializeField] private float expandedRadius = 1.8f;
 
-        private Rigidbody _puck;
-        private SphereCollider _collider;
-
-        public bool CanShoot => _puck != null;
-        public PuckController PuckController => CanShoot? _puck.GetComponent<PuckController>() : null;
-
-        void Awake()
+        protected override void Awake()
         {
-            _collider = GetComponent<SphereCollider>();
+            base.Awake();
             ResetCollider();
         }
-        // Start is called once before the first execution of Update after the MonoBehaviour is created
-        void Start()
+
+        public void ExpandCollider() => _collider.radius = expandedRadius;
+        public void ResetCollider() => _collider.radius = baseRadius;
+
+        protected override void OnTriggerExit(Collider other)
         {
-
-        }
-
-        // Update is called once per frame
-        void Update()
-        {
-        
-        }
-
-        public void ExpandCollider()
-        {
-            _collider.radius = expandedRadius;
-        }
-
-        public void ResetCollider() {
-            _collider.radius = baseRadius;
-        }
-
-        private void OnTriggerEnter(Collider other)
-        {
-            if(other.CompareTag("Puck"))
+            if (other.CompareTag("Puck") && _puckController != null)
             {
-                _puck = other.attachedRigidbody;
-            }  
-        }
-
-        private void OnTriggerExit(Collider other)
-        {
-            if (other.CompareTag("Puck"))
-            {
-                _puck.GetComponent<PuckController>().Reset();
-                _puck = null;
+                _puckController.Reset();
             }
+            base.OnTriggerExit(other);
         }
     }
 }

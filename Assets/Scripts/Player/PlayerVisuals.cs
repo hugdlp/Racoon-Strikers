@@ -12,7 +12,7 @@ namespace Assets.Scripts.Player
         [SerializeField] private float spinDuration;
         private void Awake()
         {
-            _baseScale = transform.localScale;           
+            _baseScale = transform.localScale;
             _renderer = GetComponent<Renderer>();
             _originalColor = _renderer.material.color;
         }
@@ -50,12 +50,12 @@ namespace Assets.Scripts.Player
 
         public void ResetScale() => transform.localScale = _baseScale;
 
-        public IEnumerator SpinRoutine(float direction, float power, Action onComplete)
+        public IEnumerator SpinCoroutine(float direction, Action onComplete)
         {
             Quaternion startRot = transform.rotation;
             float elapsed = 0;
 
-            while (elapsed <  spinDuration * (1-(power/5.0f)))
+            while (elapsed < spinDuration)
             {
                 elapsed += Time.deltaTime;
                 var a = elapsed / Math.Max(spinDuration, 0.001f);
@@ -64,6 +64,31 @@ namespace Assets.Scripts.Player
             }
 
             transform.rotation = startRot;
+
+            yield return new WaitForSeconds(0.1f);
+
+            onComplete?.Invoke();
+        }
+
+        public IEnumerator KOCoroutine(Action onComplete)
+        {
+            _renderer.material.color = Color.blue;
+
+            Quaternion startRot = transform.rotation;
+            float elapsed = 0;
+            float KOSpinDuration = 0.8f;
+            while (elapsed < KOSpinDuration)
+            {
+                elapsed += Time.deltaTime;
+                var a = elapsed / Math.Max(KOSpinDuration, 0.001f);
+                transform.rotation = startRot * Quaternion.Euler(0, 360 * 3 * a, 0);
+                yield return null;
+            }
+
+            transform.rotation = startRot;
+
+            yield return new WaitForSeconds(0.5f);
+
             onComplete?.Invoke();
         }
     }

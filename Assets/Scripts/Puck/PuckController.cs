@@ -55,7 +55,8 @@ namespace Assets.Scripts.Puck
             switch (_state)
             {
                 case PuckState.Stopped:
-                    _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, Time.deltaTime * 30f);
+                    if (_rb.linearVelocity.sqrMagnitude > 0.1)
+                        _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, Time.deltaTime * 30f);
                     break;
 
                 case PuckState.Swerving:
@@ -131,7 +132,7 @@ namespace Assets.Scripts.Puck
             _ignoreEndTime = Time.time + 0.1f;
 
             var playerTransform = playerCol.transform;
-            var computedPower = Mathf.Max(_lastFrameVelocity.magnitude / inertia, 1) * power;//TODO put in fields
+            var computedPower = Mathf.Max(_lastFrameVelocity.magnitude / inertia, 1) * power;
 
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
@@ -140,7 +141,7 @@ namespace Assets.Scripts.Puck
             Vector3 shootA = new Vector3(directionToPuck.z, 0, -directionToPuck.x);
             Vector3 shootB = new Vector3(-directionToPuck.z, 0, directionToPuck.x);
 
-            float forwardAlignement = Vector3.Dot(directionToPuck, sideAxis); //1 is front, -1 is behind
+            float forwardAlignement = Vector3.Dot(directionToPuck, sideAxis);
             float frontAlignement = Mathf.Abs(Vector3.Dot(directionToPuck, lookAxis));
             float lookDirCoeff = 0.1f;
 
@@ -227,7 +228,14 @@ namespace Assets.Scripts.Puck
 
         public void LaunchRandomly()
         {
+            StartCoroutine(LaunchRandomlyCoroutine());
+        }
+
+        private IEnumerator LaunchRandomlyCoroutine()
+        {
             _rb.isKinematic = false;
+            _state = PuckState.Free;
+            yield return null;
             Vector2 rd = Random.insideUnitCircle.normalized;
             _rb.linearVelocity = new Vector3(rd.x, 0, rd.y) * minSpeed;
         }

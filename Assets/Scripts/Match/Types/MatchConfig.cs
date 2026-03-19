@@ -13,6 +13,11 @@ public class MatchConfig
         return this.teams.Find((t) => t.goal == goalCollider);
     }
 
+    public Team FindOtherTeamByGoalCollider(Collider goalCollider)
+    {
+        return this.teams.Find((t) => t.goal != goalCollider);
+    }
+
     public Team FindTeamByPlayer(Collider playerCollider)
     {
         return this.teams.Find((t) => t.players.Contains(playerCollider));

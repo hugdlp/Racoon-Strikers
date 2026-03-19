@@ -12,7 +12,7 @@ public class MatchController : MonoBehaviour
 
     public void ManagePoint(Collider goalCollider, Collider lastStriker)
     {
-        var winTeam = matchConfig.FindTeamByGoalCollider(goalCollider);
+        var winTeam = matchConfig.FindOtherTeamByGoalCollider(goalCollider);
         winTeam.pointCount += 1;
         winTeam.pointText.text = "" + winTeam.pointCount;
         StartCoroutine(DisplayPoints());

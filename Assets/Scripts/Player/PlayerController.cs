@@ -44,6 +44,7 @@ namespace Assets.Scripts.Player
         private Vector3 _dashDirection;
         private readonly int IgnorePuckLayer = 6;
         private readonly int PlayerLayer = 8;
+        private int _playerID;
 
         public PlayerState State => _state;
 
@@ -51,6 +52,12 @@ namespace Assets.Scripts.Player
         {
             _rb = GetComponent<Rigidbody>();
             _collider = GetComponent<BoxCollider>();
+        }
+
+        public void OnPlayerJoined(PlayerInput input)
+        {
+            _playerID = input.playerIndex;
+            transform.position = (_playerID % 2 == 0) ? new Vector3(-5, 0.164f, 0) : new Vector3(5, 0.164f, 0);
         }
 
         void Update()

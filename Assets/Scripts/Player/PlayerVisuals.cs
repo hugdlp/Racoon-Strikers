@@ -9,6 +9,9 @@ namespace Assets.Scripts.Player
         private Vector3 _baseScale;
         private Renderer _renderer;
         private Color _originalColor;
+        [SerializeField] private DecalController shootDecal;
+        [SerializeField] private DecalController chargeDecal;
+        [SerializeField] private DecalController stopDecal;
         [SerializeField] private float spinDuration;
         private void Awake()
         {
@@ -27,14 +30,21 @@ namespace Assets.Scripts.Player
             _renderer.material.color = Color.beige;
         }
 
-        public void Charge()
+        public void Charge(float chargeRatio)
         {
             _renderer.material.color = Color.yellow;
+            shootDecal.Display();
+            stopDecal.Display();
+            chargeDecal.SetSize(Math.Min(0.7f + 0.8f * chargeRatio, 1.5f)); //from 0.7 to 1.5
+            chargeDecal.Display();
         }
 
         public void SetDefault()
         {
             _renderer.material.color = _originalColor;
+            shootDecal.Hide();
+            chargeDecal.Hide();
+            stopDecal.Hide();
         }
 
         public void Shoot()
@@ -44,8 +54,8 @@ namespace Assets.Scripts.Player
 
         public void PulseScale(float chargeRatio)
         {
-            float pulse = _baseScale.z + Mathf.PingPong(Time.time * 0.8f, 0.1f * Mathf.Clamp01(chargeRatio));
-            transform.localScale = new Vector3(_baseScale.x, _baseScale.y, pulse);
+            // float pulse = _baseScale.z + Mathf.PingPong(Time.time * 0.8f, 0.1f * Mathf.Clamp01(chargeRatio));
+            // transform.localScale = new Vector3(_baseScale.x, _baseScale.y, pulse);
         }
 
         public void ResetScale() => transform.localScale = _baseScale;
@@ -64,8 +74,6 @@ namespace Assets.Scripts.Player
             }
 
             transform.rotation = startRot;
-
-            yield return new WaitForSeconds(0.1f);
 
             onComplete?.Invoke();
         }

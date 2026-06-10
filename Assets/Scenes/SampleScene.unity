@@ -119,6 +119,63 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &18458930
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3457388693493309376, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_Name
+      value: Player
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -2.60824
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.153
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.48323
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7239666262682118016, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
 --- !u!1 &63905656
 GameObject:
   m_ObjectHideFlags: 0
@@ -931,7 +988,7 @@ Light:
   m_CullingMask:
     serializedVersion: 2
     m_Bits: 4294967295
-  m_RenderingLayerMask: 1
+  m_RenderingLayerMask: 3
   m_Lightmapping: 4
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
@@ -982,7 +1039,7 @@ MonoBehaviour:
   m_SoftShadowQuality: 1
   m_RenderingLayersMask:
     serializedVersion: 0
-    m_Bits: 1
+    m_Bits: 3
   m_ShadowRenderingLayersMask:
     serializedVersion: 0
     m_Bits: 1
@@ -2600,6 +2657,18 @@ PrefabInstance:
       propertyPath: m_Name
       value: Puck
       objectReference: {fileID: 0}
+    - target: {fileID: 5568930184869733869, guid: da6feaf9017a17d42a6c2847b5f8b1bc, type: 3}
+      propertyPath: friction
+      value: 0.98
+      objectReference: {fileID: 0}
+    - target: {fileID: 5568930184869733869, guid: da6feaf9017a17d42a6c2847b5f8b1bc, type: 3}
+      propertyPath: ejectionSpeed
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 5568930184869733869, guid: da6feaf9017a17d42a6c2847b5f8b1bc, type: 3}
+      propertyPath: puckSpeedInfluence
+      value: 6
+      objectReference: {fileID: 0}
     - target: {fileID: 8099450518544140585, guid: da6feaf9017a17d42a6c2847b5f8b1bc, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -2663,3 +2732,4 @@ SceneRoots:
   - {fileID: 1920635067}
   - {fileID: 2002623198}
   - {fileID: 1962445399}
+  - {fileID: 18458930}

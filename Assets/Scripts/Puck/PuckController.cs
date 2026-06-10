@@ -4,23 +4,43 @@ using UnityEngine;
 
 namespace Assets.Scripts.Puck
 {
-    public enum PuckState { Free, Slowed, Stopped, Swerving }
+    public enum PuckState { Free, Stopped, Swerving }
 
     [RequireComponent(typeof(Rigidbody))]
     public class PuckController : MonoBehaviour
     {
+        /// <summary>
+        /// Vitesse minimale du palet (maintenue en permanence)
+        /// </summary>
         [SerializeField] private float minSpeed = 10f;
+
+        /// <summary>
+        /// Vitesse à partir de laquelle le palet éjecte le joueur
+        /// </summary>
         [SerializeField] private float ejectionSpeed = 15f;
-        [SerializeField] private float slowSpeed = 5f;
+
+        /// <summary>
+        /// Coefficient de friction appliqué à chaque frame (0.99 = légère perte, 0.9 = forte)
+        /// </summary>
         [SerializeField] private float friction = 0.99f;
+
+        /// <summary>
+        /// Vitesse d'interpolation vers la direction finale du tir (courbe). Plus élevé = courbe plus rapide
+        /// </summary>
         [SerializeField] private float swerveStrength = 0.1f;
-        [SerializeField] private float inertia = 5.0f;
+
+        /// <summary>
+        /// Divise la vitesse du palet pour calculer la puissance de tir. Plus élevé = moins d'inertie transmise
+        /// </summary>
+        [SerializeField] private float puckSpeedInfluence = 5.0f;
 
         private Rigidbody _rb;
         private Renderer _renderer;
         private Color _originalColor;
-        private Collider _lastStriker;
-        private float _ignoreEndTime;
+        private Collider _lastHitStriker;
+        private Collider _lastStopStriker;
+        private float _ignoreHitEndTime;
+        private float _ignoreStopEndTime;
         private Vector3 _lastFrameVelocity;
 
         private PuckState _state = PuckState.Free;
@@ -31,8 +51,9 @@ namespace Assets.Scripts.Puck
         private Color _maxSpeedColor = Color.orange;
         private Color _ejectionColor = Color.yellow;
 
+
         public Rigidbody Rb => _rb;
-        public Collider LastStriker => _lastStriker;
+        public Collider LastStriker => _lastHitStriker;
         public bool CanEject => _lastFrameVelocity.magnitude > ejectionSpeed;
         void Awake()
         {
@@ -51,11 +72,12 @@ namespace Assets.Scripts.Puck
             _lastFrameVelocity = _rb.linearVelocity;
 
             HandleColorWithSpeed();
+            ApplyFriction();
 
             switch (_state)
             {
                 case PuckState.Stopped:
-                    if (_rb.linearVelocity.sqrMagnitude > 0.1)
+                    if (_rb.linearVelocity.sqrMagnitude > 0.0)
                         _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, Time.deltaTime * 30f);
                     break;
 
@@ -66,12 +88,6 @@ namespace Assets.Scripts.Puck
                     break;
 
                 case PuckState.Free:
-                    ApplyFriction();
-                    break;
-                case PuckState.Slowed:
-                    //TODO to be reworked
-                    _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, _rb.linearVelocity.normalized * slowSpeed, Time.deltaTime * 2f);
-                    ApplyFriction();
                     break;
             }
         }
@@ -107,33 +123,51 @@ namespace Assets.Scripts.Puck
 
         private void OnCollisionEnter(Collision collision)
         {
-            GameObject obj = collision.gameObject;
-
-            if (!obj.CompareTag("Player"))
-            {
-                _state = PuckState.Free;
-                HandleWallReflection(collision);
-                return;
-            }
-
-            Collider playerCol = collision.collider;
-            if (playerCol == _lastStriker && Time.time < _ignoreEndTime) return;
-
-            _lastStriker = playerCol;
-            _ignoreEndTime = Time.time + 0.1f;
             _state = PuckState.Free;
-
-            HandleWallReflection(collision);
+            HandleWallReflection(collision.contacts[0].normal);
+            return;
         }
 
-        public float ExecuteShoot(Collider playerCol, float power)
+        public bool CanBeHitBy(Collider col)
         {
-            _lastStriker = playerCol;
-            _ignoreEndTime = Time.time + 0.1f;
+            if (col == _lastHitStriker && Time.time < _ignoreHitEndTime) return false;
+            _lastHitStriker = col;
+            _ignoreHitEndTime = Time.time + 0.1f;
+            return true;
+        }
 
+        public bool CanBeStopBy(Collider col)
+        {
+            if (col == _lastStopStriker && Time.time < _ignoreStopEndTime) return false;
+            _lastStopStriker = col;
+            _ignoreStopEndTime = Time.time + 0.2f;
+            return true;
+        }
+        public void PinchPuck(Collider playerCol)
+        {
             var playerTransform = playerCol.transform;
-            var computedPower = Mathf.Max(_lastFrameVelocity.magnitude / inertia, 1) * power;
+            Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
+            Vector3 lookAxis = playerTransform.right;
 
+            if (_state == PuckState.Stopped)
+            {
+                _lastStopStriker = playerCol;
+                _ignoreStopEndTime = Time.time + 0.2f;
+                _rb.linearVelocity = minSpeed * lookAxis;
+            }
+            else
+            {
+                bool isFront = Vector3.Dot(directionToPuck, lookAxis) > -0.7;
+                _rb.linearVelocity = minSpeed * (isFront ? lookAxis : -lookAxis);
+            }
+
+            _state = PuckState.Free;
+
+        }
+
+        public (Vector3 baseDir, Vector3 targetDir, float spinDir) ComputeShootDirections(Collider playerCol)
+        {
+            var playerTransform = playerCol.transform;
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
             Vector3 sideAxis = playerTransform.forward;
@@ -141,13 +175,9 @@ namespace Assets.Scripts.Puck
             Vector3 shootA = new Vector3(directionToPuck.z, 0, -directionToPuck.x);
             Vector3 shootB = new Vector3(-directionToPuck.z, 0, directionToPuck.x);
 
-            float forwardAlignement = Vector3.Dot(directionToPuck, sideAxis);
-            float frontAlignement = Mathf.Abs(Vector3.Dot(directionToPuck, lookAxis));
-            float lookDirCoeff = 0.1f;
-
             bool chooseA = Vector3.Dot(shootA, lookAxis) > Vector3.Dot(shootB, lookAxis);
             Vector3 choosedDir = chooseA ? shootA : shootB;
-            Vector3 baseDir = Vector3.Lerp(choosedDir, lookAxis, lookDirCoeff).normalized;
+            Vector3 baseDir = Vector3.Lerp(choosedDir, lookAxis, 0.1f).normalized;
             Vector3 finalDir = Vector3.Reflect(baseDir, sideAxis).normalized;
 
             float shootAlignement = Vector3.Dot(baseDir, finalDir);
@@ -155,17 +185,48 @@ namespace Assets.Scripts.Puck
             Vector3 shootFinalB = new Vector3(-baseDir.z, 0, baseDir.x);
             bool chooseFinal = Vector3.Dot(shootFinalA, lookAxis) > Vector3.Dot(shootFinalB, lookAxis);
             finalDir = shootAlignement < 0
-                ? chooseFinal
-                    ? shootFinalA
-                    : shootFinalB
+                ? chooseFinal ? shootFinalA : shootFinalB
                 : finalDir;
 
-            float finalSpeed = minSpeed * computedPower;
-            _rb.linearVelocity = baseDir * finalSpeed;
-            _targetVelocity = finalDir * finalSpeed;
+            return (baseDir, finalDir, chooseA ? 1f : -1f);
+        }
 
+        public float ComputeShootSpeed(float power)
+        {
+            var computedPower = Mathf.Max(_lastFrameVelocity.magnitude / puckSpeedInfluence, 1) * power;
+            return minSpeed * computedPower;
+        }
+
+        public float ExecuteShoot(Collider playerCol, float power)
+        {
+            var (baseDir, finalDir, spinDir) = ComputeShootDirections(playerCol);
+            if (!CanBeHitBy(playerCol)) return spinDir;
+
+            float speed = ComputeShootSpeed(power);
+
+            _rb.linearVelocity = baseDir * speed;
+            _targetVelocity = finalDir * speed;
             _state = PuckState.Swerving;
-            return chooseA ? 1f : -1f;
+
+            return spinDir;
+        }
+
+        public Vector3[] SimulateSwerve(Vector3 baseDir, Vector3 targetDir, float speed, int steps = 30)
+        {
+            Vector3[] points = new Vector3[steps];
+            Vector3 pos = transform.position;
+            Vector3 velocity = baseDir * speed;
+            Vector3 targetVelocity = targetDir * speed;
+
+            for (int i = 0; i < steps; i++)
+            {
+                float mag = velocity.magnitude;
+                velocity = Vector3.Lerp(velocity, targetVelocity, swerveStrength * Time.fixedDeltaTime * mag / 4.0f).normalized * mag;
+                pos += velocity * Time.fixedDeltaTime;
+                points[i] = pos;
+            }
+
+            return points;
         }
 
         private void OnDrawGizmos()
@@ -179,9 +240,8 @@ namespace Assets.Scripts.Puck
             Gizmos.DrawRay(transform.position, _targetVelocity.normalized * 3f);
         }
 
-        private void HandleWallReflection(Collision collision)
+        private void HandleWallReflection(Vector3 normal)
         {
-            Vector3 normal = collision.contacts[0].normal;
             float speedBefore = Mathf.Max(_lastFrameVelocity.magnitude, minSpeed);
 
             Vector3 reflectDir = Vector3.Reflect(_lastFrameVelocity.normalized, normal);
@@ -196,25 +256,16 @@ namespace Assets.Scripts.Puck
 
         public void ExecuteDashShoot(Vector3 dashDirection, Collider playerCol, float power)
         {
-            _lastStriker = playerCol;
-            _ignoreEndTime = Time.time + 0.1f;
+            if (!CanBeHitBy(playerCol)) return;
 
-            var playerTransform = playerCol.transform;
+            // Vector3 directionToPuck = (transform.position - playerCol.transform.position).normalized;
+            // if (Vector3.Dot(dashDirection, directionToPuck) < 0) return;
 
-            Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
-            Vector3 lookAxis = dashDirection;
-            float precision = Mathf.Abs(Vector3.Dot(lookAxis, directionToPuck));
+            // float precision = Mathf.Abs(Vector3.Dot(dashDirection, directionToPuck));
+            // Vector3 reflectDir = Vector3.Reflect(_lastFrameVelocity.normalized, dashDirection);
+            // Vector3 dashVelocity = Vector3.Lerp(reflectDir, dashDirection, 1).normalized;
 
-            Vector3 reflectDir = Vector3.Reflect(_lastFrameVelocity.normalized, lookAxis);
-
-            Vector3 dashVelocity = Vector3.Lerp(reflectDir, lookAxis, precision).normalized;
-
-            // _rb.position = playerTransform.position + dashDir * 0.2f;
-
-            _rb.linearVelocity = dashVelocity * minSpeed * power;
-            // _targetVelocity = dashVelocity * minSpeed * power;
-
-            // _state = PuckState.Swerving;
+            _rb.linearVelocity = minSpeed * power * dashDirection;
         }
 
         public PuckState State => _state;
@@ -222,7 +273,6 @@ namespace Assets.Scripts.Puck
 
         public void Reset()
         {
-            if (_state == PuckState.Slowed) _state = PuckState.Free;
             if (_state == PuckState.Stopped) _state = PuckState.Free;
         }
 

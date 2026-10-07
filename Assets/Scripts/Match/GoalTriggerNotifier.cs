@@ -1,32 +1,25 @@
-using System.Text.RegularExpressions;
 using Assets.Scripts.Puck;
 using UnityEngine;
 
-[RequireComponent(typeof(BoxCollider))]
-public class GoalTriggerNotifier : MonoBehaviour
+namespace Assets.Scripts.Match
 {
-    private Collider _collider;
-    void OnTriggerEnter(Collider other)
+    [RequireComponent(typeof(BoxCollider))]
+    public class GoalTriggerNotifier : MonoBehaviour
     {
-        if (other.CompareTag("Puck"))
+        private Collider _collider;
+
+        void Awake()
         {
-            //envoi d'un message au match
-            FindAnyObjectByType<MatchController>().ManagePoint(_collider, other.GetComponent<PuckController>().LastStriker);
+            _collider = GetComponent<BoxCollider>();
         }
-    }
 
-    void OnTriggerExit(Collider other)
-    {
+        void OnTriggerEnter(Collider other)
+        {
+            if (!other.CompareTag("Puck")) return;
 
-    }
-
-    void Awake()
-    {
-        _collider = GetComponent<BoxCollider>();
-    }
-
-    void Update()
-    {
-
+            //envoi d'un message au match
+            var match = MatchController.Instance;
+            if (match != null) match.OnGoal(_collider, other.GetComponent<PuckController>());
+        }
     }
 }

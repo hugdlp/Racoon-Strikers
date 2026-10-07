@@ -1,7 +1,10 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using Assets.Scripts.Core;
 using Assets.Scripts.PlayerZones;
 using Assets.Scripts.Puck;
+using Assets.Scripts.Tuning;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,6 +14,9 @@ namespace Assets.Scripts.Player
 
     public class PlayerController : MonoBehaviour
     {
+        /// <summary>Tous les joueurs actifs (humains et bots)</summary>
+        public static readonly List<PlayerController> All = new();
+
         [Header("Settings")]
         /// <summary>Vitesse de déplacement normale</summary>
         [SerializeField] private float speed = 15f;
@@ -40,6 +46,10 @@ namespace Assets.Scripts.Player
         /// <summary>Friction lors de la glissade</summary>
         [SerializeField] private float glideFriction = 0.95f;
         [SerializeField] private float glideCurveStrength = 1;
+        /// <summary>Fraction de la vitesse gardée pendant la charge (palet hors de la zone d'arrêt)</summary>
+        [SerializeField] private float chargingMoveFactor = 0.2f;
+        /// <summary>Rapidité de l'orientation vers la direction du stick</summary>
+        [SerializeField] private float turnSpeed = 20f;
 
         [Header("Cooldowns")]
         /// <summary>Temps minimum entre deux dashs</summary>
@@ -72,23 +82,121 @@ namespace Assets.Scripts.Player
         private bool _wantsToDash;
         private Vector3 _dashDirection;
         private bool _dashPuckHit;
-        private int _playerID;
         private Coroutine _straffCoroutine;
         private Coroutine _dashCoroutine;
+        private TuningBinding[] _tuning;
+        private AimLineView _aimLine;
 
         public PlayerState State => _state;
         public bool IsCharging => _chargeElapsedTime > tapThreshold;
+        /// <summary>Progression de la charge en cours (0..1)</summary>
+        public float ChargeRatio => _state == PlayerState.Charging ? Mathf.Clamp01(_chargeElapsedTime / maxChargeTime) : 0f;
+        /// <summary>Direction "avant" du joueur (le joueur regarde selon son axe X)</summary>
+        public Vector3 Forward => transform.right;
+        public Collider BodyCollider => _collider;
+        public float MoveSpeed => speed;
+        public PlayerVisuals Visuals => visuals;
+        public bool ShootZoneHasPuck => shootTrigger.HasPuck;
+        public bool DashZoneHasPuck => dashTrigger.HasPuck;
+        public bool StopZoneHasPuck => stopTrigger.HasPuck;
+
+        /// <summary>Index de l'équipe dans le match (-1 = pas d'équipe)</summary>
+        public int TeamIndex { get; private set; } = -1;
+        public bool IsBot { get; set; }
+        /// <summary>Affiche la trajectoire prévue pendant la charge (désactivé pour les bots)</summary>
+        public bool ShowAimPreview { get; set; } = true;
 
         void Awake()
         {
             _rb = GetComponent<Rigidbody>();
             _collider = GetComponent<BoxCollider>();
+            _tuning = CreateTuningBindings();
+            TuningBinding.ReportOrigins(_tuning);
+
+            // Affichage de la trajectoire visée (lissage, couleurs) : ajouté s'il n'est pas déjà sur le prefab
+            _aimLine = swerveTraj.GetComponent<AimLineView>();
+            if (_aimLine == null) _aimLine = swerveTraj.gameObject.AddComponent<AimLineView>();
         }
 
-        public void OnPlayerJoined(PlayerInput input)
+        void OnEnable()
         {
-            _playerID = input.playerIndex;
-            transform.position = (_playerID % 2 == 0) ? new Vector3(-5, 0.164f, 0) : new Vector3(5, 0.164f, 0);
+            All.Add(this);
+            PhysicsTuning.Changed += ApplyTuning;
+            ApplyTuning();
+        }
+
+        void OnDisable()
+        {
+            All.Remove(this);
+            PhysicsTuning.Changed -= ApplyTuning;
+        }
+
+        private void ApplyTuning() => TuningBinding.ApplyAll(_tuning, PhysicsTuning.Active);
+
+        /// <summary>Réglages physiques pilotables par une config PhysicsTuning (valeurs d'origine = celles du prefab / de la scène)</summary>
+        public TuningBinding[] CreateTuningBindings() => new[]
+        {
+            new TuningBinding(nameof(PhysicsTuning.moveSpeed), () => speed, v => speed = v),
+            new TuningBinding(nameof(PhysicsTuning.chargingMoveFactor), () => chargingMoveFactor, v => chargingMoveFactor = v),
+            new TuningBinding(nameof(PhysicsTuning.turnSpeed), () => turnSpeed, v => turnSpeed = v),
+
+            new TuningBinding(nameof(PhysicsTuning.shootMinPower), () => shootMinPower, v => shootMinPower = v),
+            new TuningBinding(nameof(PhysicsTuning.shootMaxPower), () => shootMaxPower, v => shootMaxPower = v),
+            new TuningBinding(nameof(PhysicsTuning.maxChargeTime), () => maxChargeTime, v => maxChargeTime = v),
+            new TuningBinding(nameof(PhysicsTuning.tapThreshold), () => tapThreshold, v => tapThreshold = v),
+            new TuningBinding(nameof(PhysicsTuning.shootCooldown), () => shootCooldown, v => shootCooldown = v),
+
+            new TuningBinding(nameof(PhysicsTuning.dashSpeed), () => dashSpeed, v => dashSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.dashTime), () => dashTime, v => dashTime = v),
+            new TuningBinding(nameof(PhysicsTuning.dashPower), () => dashPower, v => dashPower = v),
+            new TuningBinding(nameof(PhysicsTuning.dashCooldown), () => dashCooldown, v => dashCooldown = v),
+            new TuningBinding(nameof(PhysicsTuning.glideSpeed), () => glideSpeed, v => glideSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.glideTime), () => glideTime, v => glideTime = v),
+            new TuningBinding(nameof(PhysicsTuning.glideFriction), () => glideFriction, v => glideFriction = v),
+            new TuningBinding(nameof(PhysicsTuning.glideCurveStrength), () => glideCurveStrength, v => glideCurveStrength = v),
+
+            new TuningBinding(nameof(PhysicsTuning.straffSpeed), () => straffSpeed, v => straffSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.straffTime), () => strafTime, v => strafTime = v),
+
+            new TuningBinding(nameof(PhysicsTuning.stopZoneRadius), () => stopTrigger.Radius, v => stopTrigger.Radius = v),
+            new TuningBinding(nameof(PhysicsTuning.shootZoneRadius), () => shootTrigger.BaseRadius, v => shootTrigger.BaseRadius = v),
+            new TuningBinding(nameof(PhysicsTuning.shootZoneExpandedRadius), () => shootTrigger.ExpandedRadius, v => shootTrigger.ExpandedRadius = v),
+            new TuningBinding(nameof(PhysicsTuning.dashZoneRadius), () => dashTrigger.Radius, v => dashTrigger.Radius = v),
+            new TuningBinding(nameof(PhysicsTuning.dashShootZoneRadius), () => dashShootTrigger.Radius, v => dashShootTrigger.Radius = v),
+            new TuningBinding(nameof(PhysicsTuning.straffZoneRadius), () => straffTrigger.Radius, v => straffTrigger.Radius = v),
+        };
+
+        public void AssignTeam(int teamIndex, Color teamColor, bool applyColor)
+        {
+            TeamIndex = teamIndex;
+            if (!applyColor) return;
+            visuals.SetBaseColor(teamColor);
+            _aimLine.SetColor(teamColor);
+        }
+
+        /// <summary>Replace le joueur pour une mise en jeu et annule toute action en cours</summary>
+        public void PlaceForKickoff(Vector3 position, Vector3 facing)
+        {
+            StopAllCoroutines();
+            _dashCoroutine = null;
+            _straffCoroutine = null;
+            _dashPuckHit = false;
+            _wantsToCharge = false;
+            _wantsToDash = false;
+            _chargeElapsedTime = 0;
+            _state = PlayerState.Default;
+
+            shootTrigger.ResetCollider();
+            _aimLine.HideImmediate();
+            visuals.SetDefault();
+            visuals.ResetScale();
+
+            _rb.linearVelocity = Vector3.zero;
+            _rb.angularVelocity = Vector3.zero;
+            _rb.position = position;
+            transform.position = position;
+            facing.y = 0;
+            if (facing != Vector3.zero) transform.right = facing.normalized;
         }
 
         void Update()
@@ -189,9 +297,9 @@ namespace Assets.Scripts.Player
 
         private void HandleChargeSwerve()
         {
-            if (!shootTrigger.HasPuck)
+            if (!shootTrigger.HasPuck || !ShowAimPreview)
             {
-                swerveTraj.enabled = false;
+                _aimLine.Hide();
                 return;
             }
 
@@ -203,9 +311,7 @@ namespace Assets.Scripts.Player
             var speed = shootTrigger.Puck.ComputeShootSpeed(ComputeChargePower());
             var points = shootTrigger.Puck.SimulateSwerve(baseDir, targetDir, speed, simulatedSteps);
 
-            swerveTraj.positionCount = points.Length;
-            swerveTraj.SetPositions(points);
-            swerveTraj.enabled = true;
+            _aimLine.Show(points);
         }
 
         private void HandleChargeIntention()
@@ -221,7 +327,7 @@ namespace Assets.Scripts.Player
             }
 
             _aimElapsedTime = 0;
-            swerveTraj.enabled = false;
+            _aimLine.Hide();
         }
 
         private void HandlePuckCollision()
@@ -245,14 +351,14 @@ namespace Assets.Scripts.Player
                 }
                 else
                 {
-                    currentSpeed = speed * 0.2f;
+                    currentSpeed = speed * chargingMoveFactor;
                 }
             }
 
             _rb.linearVelocity = moveDir * currentSpeed;
 
             if (moveDir != Vector3.zero)
-                transform.right = Vector3.Slerp(transform.right, moveDir, Time.deltaTime * 20f);
+                transform.right = Vector3.Slerp(transform.right, moveDir, Time.deltaTime * turnSpeed);
         }
 
         private void ApplyStraffMovement()
@@ -320,45 +426,61 @@ namespace Assets.Scripts.Player
             _state = PlayerState.KO;
             StartCoroutine(visuals.KOCoroutine(() => _state = PlayerState.Default));
             _dashPuckHit = false;
+            GameEvents.RaisePlayerKnockedOut(this);
         }
 
         #region Input Handlers
-        public void OnMove(InputAction.CallbackContext context) => _moveInput = context.ReadValue<Vector2>();
+        // Appelés par le PlayerInput (Invoke Unity Events) pour les humains
+        public void OnMove(InputAction.CallbackContext context) => SetMoveInput(context.ReadValue<Vector2>());
 
         public void OnShoot(InputAction.CallbackContext context)
         {
-            if (context.performed)
-            {
-                _wantsToCharge = true;
-            }
-            else if (context.canceled)
-            {
-                _wantsToCharge = false;
-                if (_state == PlayerState.Charging)
-                {
-                    float duration = (float)(Time.time - _chargeStartTime);
-                    ExecuteShootSequence(ComputeChargePower());
-                    visuals.ResetScale();
-                    _nextShootTime = Time.time + shootCooldown;
-                }
-            }
+            if (context.performed) PressShoot();
+            else if (context.canceled) ReleaseShoot();
         }
-
 
         public void OnDash(InputAction.CallbackContext context)
         {
-            if (context.performed && (_state == PlayerState.Default || _state == PlayerState.Charging) && Time.time >= _nextDashTime)
+            if (context.performed) PressDash();
+            if (context.canceled) ReleaseDash();
+        }
+        #endregion
+
+        #region Commandes (humains et bots)
+        public void SetMoveInput(Vector2 move) => _moveInput = Vector2.ClampMagnitude(move, 1f);
+
+        public void PressShoot() => _wantsToCharge = true;
+
+        public void ReleaseShoot()
+        {
+            _wantsToCharge = false;
+            if (_state == PlayerState.Charging)
+            {
+                ExecuteShootSequence(ComputeChargePower());
+                visuals.ResetScale();
+                _nextShootTime = Time.time + shootCooldown;
+            }
+        }
+
+        public void PressDash()
+        {
+            if ((_state == PlayerState.Default || _state == PlayerState.Charging) && Time.time >= _nextDashTime)
             {
                 _nextDashTime = Time.time + dashCooldown;
                 _dashCoroutine = StartCoroutine(DashCoroutine());
                 _glideElapsedTime = 0;
                 _wantsToDash = true;
             }
+        }
 
-            if (context.canceled)
-            {
-                _wantsToDash = false;
-            }
+        public void ReleaseDash() => _wantsToDash = false;
+
+        /// <summary>Relâche toutes les commandes sans déclencher d'action (pas de tir)</summary>
+        public void ClearInputs()
+        {
+            _moveInput = Vector2.zero;
+            _wantsToCharge = false;
+            _wantsToDash = false;
         }
         #endregion
 
@@ -373,11 +495,11 @@ namespace Assets.Scripts.Player
 
             if (shootTrigger.HasPuck)
             {
-                spinDir = shootTrigger.Puck.ExecuteShoot(_collider, power);
+                spinDir = shootTrigger.Puck.ExecuteShoot(_collider, power, Mathf.InverseLerp(shootMinPower, shootMaxPower, power));
             }
             else if (straffTrigger.HasPuck)
             {
-                spinDir = straffTrigger.Puck.ExecuteShoot(_collider, shootMinPower);
+                spinDir = straffTrigger.Puck.ExecuteShoot(_collider, shootMinPower, 0f);
                 _state = PlayerState.Straff;
             }
 
@@ -406,6 +528,9 @@ namespace Assets.Scripts.Player
                 ? shootMinPower
                 : Mathf.Lerp(shootMinPower, shootMaxPower, duration / maxChargeTime);
         }
+
+        /// <summary>Puissance qu'aurait un tir relâché maintenant (utilisé par les bots pour simuler)</summary>
+        public float CurrentShootPower => _state == PlayerState.Charging ? ComputeChargePower() : shootMinPower;
 
         private IEnumerator DashCoroutine()
         {
@@ -436,7 +561,7 @@ namespace Assets.Scripts.Player
 
             _rb.linearVelocity = dashDir * dashSpeed * dashRatio;
 
-
+            GameEvents.RaisePlayerDashed(this);
 
             for (float a = 0; a < computedDashTime; a += Time.deltaTime)
             {

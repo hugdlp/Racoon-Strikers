@@ -14,6 +14,15 @@ namespace Assets.Scripts.PlayerZones
         public bool PuckExitedFlag = false;
         public PuckController Puck => _puckController;
 
+        /// <summary>Rayon du trigger (échelle locale). Utilisable avant Awake (réglages physiques)</summary>
+        public float Radius
+        {
+            get => Sphere.radius;
+            set => Sphere.radius = value;
+        }
+
+        protected SphereCollider Sphere => _collider != null ? _collider : _collider = GetComponent<SphereCollider>();
+
         protected virtual void Awake()
         {
             _collider = GetComponent<SphereCollider>();

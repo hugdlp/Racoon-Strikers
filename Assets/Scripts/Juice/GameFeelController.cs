@@ -1,0 +1,423 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Assets.Scripts.CameraRig;
+using Assets.Scripts.Core;
+using Assets.Scripts.Match;
+using Assets.Scripts.Player;
+using Assets.Scripts.Puck;
+using UnityEngine;
+using UnityEngine.Events;
+
+namespace Assets.Scripts.Juice
+{
+    /// <summary>Réglages de ressenti d'un impact</summary>
+    [Serializable]
+    public class ImpactFeel
+    {
+        [Tooltip("Gel de l'image (hitstop), en secondes réelles")]
+        [Min(0)] public float hitstop;
+        [Tooltip("Tremblement de caméra ajouté (0..1)")]
+        [Range(0, 1)] public float shake;
+        [Tooltip("Feedbacks additionnels : MMF_Player (Feel) > PlayFeedbacks, AudioSource > Play, Animator...")]
+        public UnityEvent feedbacks = new();
+
+        public ImpactFeel() { }
+
+        public ImpactFeel(float hitstop, float shake)
+        {
+            this.hitstop = hitstop;
+            this.shake = shake;
+        }
+    }
+
+    /// <summary>
+    /// Juiciness du match : écoute les GameEvents et joue hitstop, tremblement, ralenti, focus caméra,
+    /// particules (FxLibrary + FxAnchor) et feedbacks Feel. Un seul par scène.
+    /// </summary>
+    public class GameFeelController : MonoBehaviour
+    {
+        [Tooltip("Emplacements des particules. Vide = pas de particules, le reste de la juiciness fonctionne")]
+        [SerializeField] private FxLibrary fxLibrary;
+
+        [Tooltip("Délai minimum (s réelles) entre la fin d'un hitstop et le suivant")]
+        [SerializeField] private float minTimeBetweenHitstops = 0.15f;
+
+        [Header("Particules")]
+        [Tooltip("Hauteur minimale des effets : le sol est à 0, le centre du palet aussi")]
+        [SerializeField] private float minFxHeight = 0.3f;
+        [Tooltip("Durée max des effets qui suivent un joueur (dash, KO) : au-delà, ils traînent derrière lui")]
+        [SerializeField] private float followFxMaxLifetime = 0.6f;
+        [Tooltip("Temps pour effacer un effet continu (glissade, charge, palet rapide) quand il s'arrête")]
+        [SerializeField] private float loopFadeOut = 0.3f;
+
+        [Header("Frappe")]
+        [SerializeField] private ImpactFeel shootWeak = new(0.02f, 0.1f);
+        [SerializeField] private ImpactFeel shootStrong = new(0.08f, 0.45f);
+        [Tooltip("Intensité à partir de laquelle le tir est 'fort' (FX PuckShootCharged + feedbacks shootStrong)")]
+        [Range(0, 1)] [SerializeField] private float strongShotThreshold = 0.6f;
+        [SerializeField] private ImpactFeel dashShoot = new(0.05f, 0.3f);
+        [SerializeField] private ImpactFeel pinch = new(0f, 0.05f);
+        [SerializeField] private ImpactFeel stop = new(0.03f, 0.12f);
+
+        [Header("Rebond")]
+        [Tooltip("Valeurs à intensité max, réduites selon la vitesse d'impact")]
+        [SerializeField] private ImpactFeel bounce = new(0.02f, 0.2f);
+        [Tooltip("Vitesse d'impact minimale pour déclencher le rebond")]
+        [SerializeField] private float minBounceSpeed = 4f;
+
+        [Header("Joueurs")]
+        [SerializeField] private ImpactFeel dash = new(0f, 0.05f);
+        [SerializeField] private ImpactFeel knockOut = new(0.1f, 0.5f);
+
+        [Header("But")]
+        [SerializeField] private ImpactFeel goal = new(0.12f, 0.8f);
+        [Range(0.05f, 1)] [SerializeField] private float goalSlowMotionScale = 0.3f;
+        [Tooltip("Durée du ralenti (s réelles)")]
+        [SerializeField] private float goalSlowMotionDuration = 0.8f;
+        [SerializeField] private float goalCameraFocusDuration = 1.2f;
+        [Tooltip("< 1 = zoom avant sur le but")]
+        [SerializeField] private float goalCameraZoom = 0.75f;
+        [SerializeField] private float scoreTextPunchScale = 1.6f;
+        [SerializeField] private float scoreTextPunchDuration = 0.35f;
+
+        [Header("Fin de match")]
+        [SerializeField] private ImpactFeel matchEnd = new(0f, 0.3f);
+
+        private float _hitstopUntil;
+        private float _slowMotionUntil;
+        private float _slowMotionScale = 1f;
+        private bool _ownsTimeScale;
+        private float _lastBounceTime;
+
+        private class LoopInstance
+        {
+            public GameObject Root;
+            public ParticleSystem[] Systems;
+            public bool Active;
+            public float StoppedAt = -1f;
+        }
+
+        private readonly Dictionary<(Component owner, FxLoop loop), LoopInstance> _loops = new();
+        private readonly Dictionary<GameObject, float> _lifetimeCache = new();
+        private readonly Dictionary<Transform, Vector3> _punchBaseScales = new();
+        private float _nextLoopCleanup;
+
+        #region Abonnements
+        void OnEnable()
+        {
+            GameEvents.PuckHit += OnPuckHit;
+            GameEvents.PuckBounced += OnPuckBounced;
+            GameEvents.PlayerDashed += OnPlayerDashed;
+            GameEvents.PlayerKnockedOut += OnPlayerKnockedOut;
+            GameEvents.GoalScored += OnGoalScored;
+            GameEvents.MatchEnded += OnMatchEnded;
+        }
+
+        void OnDisable()
+        {
+            GameEvents.PuckHit -= OnPuckHit;
+            GameEvents.PuckBounced -= OnPuckBounced;
+            GameEvents.PlayerDashed -= OnPlayerDashed;
+            GameEvents.PlayerKnockedOut -= OnPlayerKnockedOut;
+            GameEvents.GoalScored -= OnGoalScored;
+            GameEvents.MatchEnded -= OnMatchEnded;
+
+            if (_ownsTimeScale) Time.timeScale = 1f;
+            _ownsTimeScale = false;
+        }
+        #endregion
+
+        void Update()
+        {
+            UpdateTimeScale();
+            UpdateLoops();
+        }
+
+        #region Réactions aux événements
+        private void OnPuckHit(PuckHitInfo info)
+        {
+            Vector3 position = AnchorOr(info.Puck, FxAnchorPoint.Center, info.Point);
+            switch (info.Kind)
+            {
+                case PuckHitKind.Shoot:
+                    bool strong = info.Intensity >= strongShotThreshold;
+                    Hitstop(Mathf.Lerp(shootWeak.hitstop, shootStrong.hitstop, info.Intensity));
+                    AddShake(Mathf.Lerp(shootWeak.shake, shootStrong.shake, info.Intensity));
+                    (strong ? shootStrong : shootWeak).feedbacks?.Invoke();
+                    PlayFx(strong ? FxEvent.PuckShootCharged : FxEvent.PuckShoot, position, info.Direction, 1f + info.Intensity * 0.5f);
+                    break;
+                case PuckHitKind.DashShoot:
+                    Play(dashShoot);
+                    PlayFx(FxEvent.PuckDashShoot, position, info.Direction);
+                    break;
+                case PuckHitKind.Pinch:
+                    Play(pinch);
+                    PlayFx(FxEvent.PuckPinch, position, info.Direction);
+                    break;
+                case PuckHitKind.Stop:
+                    Play(stop, Mathf.Lerp(0.5f, 1f, info.Intensity));
+                    PlayFx(FxEvent.PuckStop, position, info.Player != null ? info.Player.Forward : Vector3.forward);
+                    break;
+            }
+        }
+
+        private void OnPuckBounced(PuckBounceInfo info)
+        {
+            if (info.Speed < minBounceSpeed || Time.unscaledTime < _lastBounceTime + 0.05f) return;
+            _lastBounceTime = Time.unscaledTime;
+
+            float intensity = Mathf.Lerp(0.3f, 1f, info.Intensity);
+            Play(bounce, intensity);
+            PlayFx(FxEvent.PuckBounce, info.Point, info.Normal, intensity);
+        }
+
+        private void OnPlayerDashed(PlayerController player)
+        {
+            Play(dash);
+            // L'effet est rattaché au joueur : il le suit pendant le dash
+            Transform feet = FxAnchor.Find(player, FxAnchorPoint.Feet) ?? player.transform;
+            PlayFx(FxEvent.PlayerDash, feet.position, -player.Forward, 1f, feet);
+        }
+
+        private void OnPlayerKnockedOut(PlayerController player)
+        {
+            Play(knockOut);
+            Transform head = FxAnchor.Find(player, FxAnchorPoint.Head);
+            PlayFx(FxEvent.PlayerKnockOut, head != null ? head.position : player.transform.position + Vector3.up * 0.5f, Vector3.up, 1f, head != null ? head : player.transform);
+        }
+
+        private void OnGoalScored(GoalInfo info)
+        {
+            Play(goal);
+            SlowMotion(goalSlowMotionScale, goalSlowMotionDuration);
+
+            Vector3 goalPoint = info.Goal != null
+                ? AnchorOr(info.Goal, FxAnchorPoint.GoalMouth, AnchorOr(info.Goal.transform.parent, FxAnchorPoint.GoalMouth, info.Point))
+                : info.Point;
+            if (MatchCamera.Main != null) MatchCamera.Main.Focus(goalPoint, goalCameraFocusDuration, goalCameraZoom);
+
+            Vector3 puckDir = info.Puck != null ? info.Puck.Rb.linearVelocity : Vector3.zero;
+            PlayFx(FxEvent.Goal, goalPoint, puckDir);
+
+            var scoreText = MatchHud.Instance != null ? MatchHud.Instance.GetScoreText(info.ScoringTeam) : null;
+            if (scoreText != null) StartCoroutine(Punch(scoreText.transform, scoreTextPunchScale, scoreTextPunchDuration));
+        }
+
+        private void OnMatchEnded(TeamState winner)
+        {
+            Play(matchEnd);
+            Vector3 center = MatchController.Instance != null ? MatchController.Instance.KickoffPosition : Vector3.zero;
+            PlayFx(FxEvent.MatchWin, center, Vector3.up);
+        }
+        #endregion
+
+        #region Temps (hitstop et ralenti)
+        public void Hitstop(float duration)
+        {
+            if (duration <= 0) return;
+
+            // Anti-rafale : des impacts en chaîne ne doivent pas figer le jeu
+            float now = Time.unscaledTime;
+            if (now >= _hitstopUntil && now < _hitstopUntil + minTimeBetweenHitstops) return;
+
+            _hitstopUntil = Mathf.Max(_hitstopUntil, now + duration);
+            UpdateTimeScale();
+        }
+
+        public void SlowMotion(float scale, float duration)
+        {
+            if (duration <= 0) return;
+            _slowMotionScale = scale;
+            _slowMotionUntil = Mathf.Max(_slowMotionUntil, Time.unscaledTime + duration);
+            UpdateTimeScale();
+        }
+
+        private void UpdateTimeScale()
+        {
+            float now = Time.unscaledTime;
+            float target = 1f;
+            if (now < _slowMotionUntil) target = _slowMotionScale;
+            if (now < _hitstopUntil) target = 0f;
+
+            // Ne touche au timeScale que pendant nos effets (ne pas écraser une pause gérée ailleurs)
+            if (target < 1f || _ownsTimeScale)
+            {
+                Time.timeScale = target;
+                _ownsTimeScale = target < 1f;
+            }
+        }
+        #endregion
+
+        #region Particules
+        private void Play(ImpactFeel feel, float intensity = 1f)
+        {
+            Hitstop(feel.hitstop * intensity);
+            AddShake(feel.shake * intensity);
+            feel.feedbacks?.Invoke();
+        }
+
+        private static void AddShake(float amount)
+        {
+            if (amount > 0 && MatchCamera.Main != null) MatchCamera.Main.AddTrauma(amount);
+        }
+
+        /// <param name="follow">Si renseigné, l'effet est rattaché à cet objet et le suit (dash, KO)</param>
+        public void PlayFx(FxEvent fxEvent, Vector3 position, Vector3 direction, float scaleMultiplier = 1f, Transform follow = null)
+        {
+            if (fxLibrary == null) return;
+            var slot = fxLibrary.Get(fxEvent);
+            if (slot == null) return;
+
+            Quaternion rotation = slot.alignToDirection && direction.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(direction.normalized)
+                : Quaternion.identity;
+
+            position.y = Mathf.Max(position.y, minFxHeight);
+            foreach (var prefab in slot.prefabs)
+            {
+                if (prefab == null) continue;
+                var instance = Instantiate(prefab, position, rotation);
+                instance.transform.localScale *= slot.scale * scaleMultiplier;
+                float lifetime = slot.lifetime > 0 ? slot.lifetime : AutoLifetime(prefab);
+
+                if (follow != null)
+                {
+                    // Suit en position seulement (pas de rotation : le KO fait tourner le joueur) et ne traîne pas
+                    var follower = instance.AddComponent<FxFollow>();
+                    follower.target = follow;
+                    follower.offset = position - follow.position;
+                    follower.minHeight = minFxHeight;
+                    if (lifetime > followFxMaxLifetime)
+                    {
+                        ScaleParticleLifetime(instance, followFxMaxLifetime / lifetime);
+                        lifetime = followFxMaxLifetime;
+                    }
+                }
+                Destroy(instance, lifetime);
+            }
+        }
+
+        private static void ScaleParticleLifetime(GameObject instance, float factor)
+        {
+            foreach (var ps in instance.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                main.startLifetimeMultiplier *= factor;
+            }
+        }
+
+        private float AutoLifetime(GameObject prefab)
+        {
+            if (_lifetimeCache.TryGetValue(prefab, out float cached)) return cached;
+
+            float lifetime = 0f;
+            foreach (var ps in prefab.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                float duration = main.loop ? 3f : main.duration + main.startDelay.constantMax + main.startLifetime.constantMax;
+                lifetime = Mathf.Max(lifetime, duration);
+            }
+            lifetime = lifetime <= 0 ? 3f : Mathf.Clamp(lifetime, 0.5f, 10f);
+            _lifetimeCache[prefab] = lifetime;
+            return lifetime;
+        }
+
+        private void UpdateLoops()
+        {
+            if (fxLibrary == null) return;
+
+            foreach (var puck in PuckController.All)
+                SetLoop(puck, FxLoop.PuckFast, puck.Speed > puck.EjectionSpeed, FxAnchorPoint.Center);
+
+            foreach (var player in PlayerController.All)
+            {
+                SetLoop(player, FxLoop.PlayerCharging, player.State == PlayerState.Charging, FxAnchorPoint.Feet);
+                SetLoop(player, FxLoop.PlayerGliding, player.State == PlayerState.Dashing || player.State == PlayerState.Gliding, FxAnchorPoint.Feet);
+            }
+
+            foreach (var pair in _loops)
+            {
+                var instance = pair.Value;
+                // Arrêté depuis un moment : on efface ce qui reste au lieu de laisser traîner la fumée
+                if (!instance.Active && instance.StoppedAt >= 0f && Time.unscaledTime - instance.StoppedAt > loopFadeOut)
+                {
+                    foreach (var ps in instance.Systems) ps.Clear(true);
+                    instance.StoppedAt = -1f;
+                }
+            }
+
+            if (Time.unscaledTime > _nextLoopCleanup)
+            {
+                _nextLoopCleanup = Time.unscaledTime + 0.5f;
+                foreach (var key in _loops.Keys.Where(k => k.owner == null).ToList())
+                {
+                    // Les effets ne sont plus enfants du joueur : à détruire quand il disparaît
+                    if (_loops[key].Root != null) Destroy(_loops[key].Root);
+                    _loops.Remove(key);
+                }
+            }
+        }
+
+        private void SetLoop(Component owner, FxLoop loop, bool active, FxAnchorPoint anchorPoint)
+        {
+            var key = (owner, loop);
+            _loops.TryGetValue(key, out var instance);
+
+            if (instance == null || instance.Root == null)
+            {
+                if (!active) return;
+                var slot = fxLibrary.Get(loop);
+                if (slot == null || slot.prefab == null) return;
+
+                Transform anchor = FxAnchor.Find(owner, anchorPoint);
+                if (anchor == null) anchor = owner.transform;
+                Vector3 position = anchor.position;
+                position.y = Mathf.Max(position.y, minFxHeight);
+                var go = Instantiate(slot.prefab, position, Quaternion.identity);
+                go.transform.localScale = Vector3.one * slot.scale;
+                var follower = go.AddComponent<FxFollow>();
+                follower.target = anchor;
+                follower.minHeight = minFxHeight;
+
+                instance = new LoopInstance { Root = go, Systems = go.GetComponentsInChildren<ParticleSystem>(true), Active = false };
+                foreach (var ps in instance.Systems) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                _loops[key] = instance;
+            }
+
+            if (instance.Active == active) return;
+            instance.Active = active;
+            instance.StoppedAt = active ? -1f : Time.unscaledTime;
+            foreach (var ps in instance.Systems)
+            {
+                if (active) ps.Play(true);
+                else ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+        }
+
+        private static Vector3 AnchorOr(Component root, FxAnchorPoint point, Vector3 fallback)
+        {
+            var anchor = FxAnchor.Find(root, point);
+            return anchor != null ? anchor.position : fallback;
+        }
+        #endregion
+
+        private IEnumerator Punch(Transform target, float scale, float duration)
+        {
+            if (!_punchBaseScales.TryGetValue(target, out var baseScale))
+            {
+                baseScale = target.localScale;
+                _punchBaseScales[target] = baseScale;
+            }
+
+            for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
+            {
+                float k = 1f - t / duration;
+                target.localScale = baseScale * (1f + (scale - 1f) * k * k);
+                yield return null;
+            }
+            target.localScale = baseScale;
+        }
+    }
+}

@@ -1,5 +1,8 @@
 using System.Collections;
+using System.Collections.Generic;
+using Assets.Scripts.Core;
 using Assets.Scripts.Player;
+using Assets.Scripts.Tuning;
 using UnityEngine;
 
 namespace Assets.Scripts.Puck
@@ -9,6 +12,14 @@ namespace Assets.Scripts.Puck
     [RequireComponent(typeof(Rigidbody))]
     public class PuckController : MonoBehaviour
     {
+        /// <summary>Tous les palets actifs</summary>
+        public static readonly List<PuckController> All = new();
+
+        /// <summary>
+        /// Lance le palet dans une direction aléatoire au démarrage. Désactivé par le MatchController qui gère la mise en jeu.
+        /// </summary>
+        public bool LaunchOnStart { get; set; } = true;
+
         /// <summary>
         /// Vitesse minimale du palet (maintenue en permanence)
         /// </summary>
@@ -34,6 +45,11 @@ namespace Assets.Scripts.Puck
         /// </summary>
         [SerializeField] private float puckSpeedInfluence = 5.0f;
 
+        /// <summary>
+        /// Rapidité avec laquelle le palet s'immobilise une fois stoppé par un joueur qui charge
+        /// </summary>
+        [SerializeField] private float stopBrake = 30f;
+
         private Rigidbody _rb;
         private Renderer _renderer;
         private Color _originalColor;
@@ -42,6 +58,10 @@ namespace Assets.Scripts.Puck
         private float _ignoreHitEndTime;
         private float _ignoreStopEndTime;
         private Vector3 _lastFrameVelocity;
+        private Collider _lastPinchCollider;
+        private float _lastPinchTime = float.NegativeInfinity;
+        private float _lastStopEventTime = float.NegativeInfinity;
+        private TuningBinding[] _tuning;
 
         private PuckState _state = PuckState.Free;
         private Vector3 _targetVelocity;
@@ -55,30 +75,78 @@ namespace Assets.Scripts.Puck
         public Rigidbody Rb => _rb;
         public Collider LastStriker => _lastHitStriker;
         public bool CanEject => _lastFrameVelocity.magnitude > ejectionSpeed;
+        public float MinSpeed => minSpeed;
+        public float EjectionSpeed => ejectionSpeed;
+        public float Speed => _rb.linearVelocity.magnitude;
+
         void Awake()
         {
             _rb = GetComponent<Rigidbody>();
             _renderer = GetComponent<Renderer>();
             _originalColor = _renderer.material.color;
+            _tuning = CreateTuningBindings();
+            TuningBinding.ReportOrigins(_tuning);
         }
+
+        void OnEnable()
+        {
+            All.Add(this);
+            PhysicsTuning.Changed += ApplyTuning;
+            ApplyTuning();
+        }
+
+        void OnDisable()
+        {
+            All.Remove(this);
+            PhysicsTuning.Changed -= ApplyTuning;
+        }
+
+        private void ApplyTuning() => TuningBinding.ApplyAll(_tuning, PhysicsTuning.Active);
+
+        /// <summary>Réglages physiques pilotables par une config PhysicsTuning (valeurs d'origine = celles du prefab / de la scène)</summary>
+        public TuningBinding[] CreateTuningBindings() => new[]
+        {
+            new TuningBinding(nameof(PhysicsTuning.puckMinSpeed), () => minSpeed, v => minSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.puckEjectionSpeed), () => ejectionSpeed, v => ejectionSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.puckFriction), () => friction, v => friction = v),
+            new TuningBinding(nameof(PhysicsTuning.puckSwerveStrength), () => swerveStrength, v => swerveStrength = v),
+            new TuningBinding(nameof(PhysicsTuning.puckSpeedInfluence), () => puckSpeedInfluence, v => puckSpeedInfluence = v),
+            new TuningBinding(nameof(PhysicsTuning.puckStopBrake), () => stopBrake, v => stopBrake = v),
+        };
 
         void Start()
         {
-            LaunchRandomly();
+            if (LaunchOnStart) LaunchRandomly();
         }
+
+        /// <summary>Intensité 0..1 d'une vitesse : 0 sous la vitesse min, 1 à 1.5x la vitesse d'éjection</summary>
+        public float SpeedToIntensity(float speed) => Mathf.InverseLerp(minSpeed * 0.5f, ejectionSpeed * 1.5f, speed);
+
+        private PuckHitInfo MakeHitInfo(PuckHitKind kind, Collider playerCol, float intensity) => new PuckHitInfo
+        {
+            Puck = this,
+            Player = playerCol != null ? playerCol.GetComponent<PlayerController>() : null,
+            Kind = kind,
+            Point = transform.position,
+            Direction = _rb.linearVelocity.sqrMagnitude > 0.001f ? _rb.linearVelocity.normalized : Vector3.zero,
+            Speed = _rb.linearVelocity.magnitude,
+            Intensity = intensity,
+        };
 
         void FixedUpdate()
         {
             _lastFrameVelocity = _rb.linearVelocity;
 
             HandleColorWithSpeed();
+            // Palet figé (après un but, avant l'engagement) : Unity ignore toute vitesse donnée à un corps kinematic
+            if (_rb.isKinematic) return;
             ApplyFriction();
 
             switch (_state)
             {
                 case PuckState.Stopped:
                     if (_rb.linearVelocity.sqrMagnitude > 0.0)
-                        _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, Time.deltaTime * 30f);
+                        _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, Time.deltaTime * stopBrake);
                     break;
 
                 case PuckState.Swerving:
@@ -123,9 +191,21 @@ namespace Assets.Scripts.Puck
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (_rb.isKinematic) return;
             _state = PuckState.Free;
-            HandleWallReflection(collision.contacts[0].normal);
-            return;
+            var contact = collision.contacts[0];
+            float impactSpeed = _lastFrameVelocity.magnitude;
+            HandleWallReflection(contact.normal);
+
+            GameEvents.RaisePuckBounced(new PuckBounceInfo
+            {
+                Puck = this,
+                Other = collision.collider,
+                Point = contact.point,
+                Normal = contact.normal,
+                Speed = impactSpeed,
+                Intensity = SpeedToIntensity(impactSpeed),
+            });
         }
 
         public bool CanBeHitBy(Collider col)
@@ -145,6 +225,7 @@ namespace Assets.Scripts.Puck
         }
         public void PinchPuck(Collider playerCol)
         {
+            if (_rb.isKinematic) return;
             var playerTransform = playerCol.transform;
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
@@ -163,14 +244,26 @@ namespace Assets.Scripts.Puck
 
             _state = PuckState.Free;
 
+            // PinchPuck est appelé à chaque frame tant que le palet touche le joueur : on ne notifie qu'une fois par contact
+            if (playerCol != _lastPinchCollider || Time.time > _lastPinchTime + 0.2f)
+                GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Pinch, playerCol, 0f));
+            _lastPinchCollider = playerCol;
+            _lastPinchTime = Time.time;
         }
 
         public (Vector3 baseDir, Vector3 targetDir, float spinDir) ComputeShootDirections(Collider playerCol)
         {
             var playerTransform = playerCol.transform;
-            Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
-            Vector3 lookAxis = playerTransform.right;
-            Vector3 sideAxis = playerTransform.forward;
+            return ComputeShootDirections(playerTransform.position, playerTransform.right, playerTransform.forward);
+        }
+
+        /// <summary>
+        /// Directions de tir pour un joueur hypothétique (position + axe de visée + axe latéral).
+        /// Permet aux bots de tester des visées sans tourner le joueur.
+        /// </summary>
+        public (Vector3 baseDir, Vector3 targetDir, float spinDir) ComputeShootDirections(Vector3 playerPosition, Vector3 lookAxis, Vector3 sideAxis)
+        {
+            Vector3 directionToPuck = (transform.position - playerPosition).normalized;
 
             Vector3 shootA = new Vector3(directionToPuck.z, 0, -directionToPuck.x);
             Vector3 shootB = new Vector3(-directionToPuck.z, 0, directionToPuck.x);
@@ -197,10 +290,11 @@ namespace Assets.Scripts.Puck
             return minSpeed * computedPower;
         }
 
-        public float ExecuteShoot(Collider playerCol, float power)
+        /// <param name="chargeRatio">0..1, progression de la charge (sert à doser la juiciness)</param>
+        public float ExecuteShoot(Collider playerCol, float power, float chargeRatio = 0f)
         {
             var (baseDir, finalDir, spinDir) = ComputeShootDirections(playerCol);
-            if (!CanBeHitBy(playerCol)) return spinDir;
+            if (_rb.isKinematic || !CanBeHitBy(playerCol)) return spinDir;
 
             float speed = ComputeShootSpeed(power);
 
@@ -208,10 +302,13 @@ namespace Assets.Scripts.Puck
             _targetVelocity = finalDir * speed;
             _state = PuckState.Swerving;
 
+            GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Shoot, playerCol, Mathf.Max(chargeRatio, SpeedToIntensity(speed))));
             return spinDir;
         }
 
-        public Vector3[] SimulateSwerve(Vector3 baseDir, Vector3 targetDir, float speed, int steps = 30)
+        /// <param name="includeFriction">Applique la friction comme FixedUpdate (trajectoire réelle, plus courte).
+        /// Sans friction la trajectoire va plus loin que la réalité.</param>
+        public Vector3[] SimulateSwerve(Vector3 baseDir, Vector3 targetDir, float speed, int steps = 30, bool includeFriction = false)
         {
             Vector3[] points = new Vector3[steps];
             Vector3 pos = transform.position;
@@ -220,6 +317,7 @@ namespace Assets.Scripts.Puck
 
             for (int i = 0; i < steps; i++)
             {
+                if (includeFriction && velocity.magnitude > minSpeed) velocity *= friction;
                 float mag = velocity.magnitude;
                 velocity = Vector3.Lerp(velocity, targetVelocity, swerveStrength * Time.fixedDeltaTime * mag / 4.0f).normalized * mag;
                 pos += velocity * Time.fixedDeltaTime;
@@ -256,7 +354,7 @@ namespace Assets.Scripts.Puck
 
         public void ExecuteDashShoot(Vector3 dashDirection, Collider playerCol, float power)
         {
-            if (!CanBeHitBy(playerCol)) return;
+            if (_rb.isKinematic || !CanBeHitBy(playerCol)) return;
 
             // Vector3 directionToPuck = (transform.position - playerCol.transform.position).normalized;
             // if (Vector3.Dot(dashDirection, directionToPuck) < 0) return;
@@ -266,10 +364,25 @@ namespace Assets.Scripts.Puck
             // Vector3 dashVelocity = Vector3.Lerp(reflectDir, dashDirection, 1).normalized;
 
             _rb.linearVelocity = minSpeed * power * dashDirection;
+
+            GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.DashShoot, playerCol, SpeedToIntensity(_rb.linearVelocity.magnitude)));
         }
 
         public PuckState State => _state;
-        public void SetState(PuckState newState) => _state = newState;
+
+        public void SetState(PuckState newState)
+        {
+            if (_rb.isKinematic) return; // palet figé : les joueurs ne peuvent pas le stopper / libérer
+            bool justStopped = newState == PuckState.Stopped && _state != PuckState.Stopped;
+            _state = newState;
+
+            // Plusieurs joueurs qui chargent autour du palet le font alterner Stopped/Free à chaque frame : une notification max par 0.3s
+            if (justStopped && Time.time > _lastStopEventTime + 0.3f)
+            {
+                _lastStopEventTime = Time.time;
+                GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Stop, _lastStopStriker, SpeedToIntensity(_lastFrameVelocity.magnitude)));
+            }
+        }
 
         public void Reset()
         {
@@ -290,12 +403,30 @@ namespace Assets.Scripts.Puck
             _rb.linearVelocity = new Vector3(rd.x, 0, rd.y) * minSpeed;
         }
 
-        public void ResetPos()
+        /// <summary>Immobilise le palet sur place (kinematic) jusqu'au prochain LaunchRandomly</summary>
+        public void Freeze()
         {
             _state = PuckState.Stopped;
-            _rb.linearVelocity = Vector3.zero;
+            // Déjà kinematic (figé deux fois) : Unity refuse de toucher sa vélocité
+            if (!_rb.isKinematic) _rb.linearVelocity = Vector3.zero;
             _rb.isKinematic = true;
+            _lastFrameVelocity = Vector3.zero;
+        }
+
+        public void ResetPos()
+        {
+            Freeze();
             transform.position = Vector3.zero;
+        }
+
+        /// <summary>Replace le palet immobile (kinematic) à une position, en attente de LaunchRandomly</summary>
+        public void ResetPos(Vector3 position)
+        {
+            position.y = transform.position.y;
+            ResetPos();
+            _rb.position = position;
+            transform.position = position;
+            _lastFrameVelocity = Vector3.zero;
         }
     }
 

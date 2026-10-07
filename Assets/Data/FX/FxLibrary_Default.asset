@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 199f4732235ce3d458e75676ccd9589f, type: 3}
+  m_Name: FxLibrary_Default
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Juice.FxLibrary
+  events:
+  - fxEvent: 0
+    prefabs:
+    - {fileID: 163420, guid: acee4f4e191fea8479aad0b4b8e1dc18, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 1
+    prefabs:
+    - {fileID: 111486, guid: f6ac01c8c44430d46815af0e77bdcfdd, type: 3}
+    - {fileID: 107418, guid: ea6edc3a0a047a243a9ec62ca1655977, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 2
+    prefabs:
+    - {fileID: 183892, guid: 77aff4f1c9d07704bafd856e02a46ac9, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 3
+    prefabs:
+    - {fileID: 109358, guid: b043edfe6ed22be46b3d939fd3f3e5bb, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 4
+    prefabs:
+    - {fileID: 1271427470271044, guid: ae571ae70ab87624084b26e70ea885ef, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 5
+    prefabs:
+    - {fileID: 2837609728858217907, guid: 30538aa757d5768459b127b9b70d4362, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 6
+    prefabs: []
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 7
+    prefabs:
+    - {fileID: 1930644504616354, guid: be3a8d67cedf6394c995b869e16f4418, type: 3}
+    - {fileID: 188560, guid: 9c3b7f4ace8832b40abe6afe89fbcd91, type: 3}
+    scale: 1
+    alignToDirection: 1
+    lifetime: 0
+  - fxEvent: 8
+    prefabs:
+    - {fileID: 129898, guid: 36bdc02b23d9ca94d93bd715c0cca5c0, type: 3}
+    - {fileID: 1198724786340194, guid: 0898b572f28fb32439fbe4be9a9beb52, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 9
+    prefabs:
+    - {fileID: 155770, guid: 039f0809d882b7f44ac9a410a3f7fa26, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  loops:
+  - loop: 0
+    prefab: {fileID: 130620, guid: 1bff3d95f687092458215d6af5ecc998, type: 3}
+    scale: 1
+  - loop: 1
+    prefab: {fileID: 153838, guid: 80c6b5d330112ef41800a729a58d22e7, type: 3}
+    scale: 1
+  - loop: 2
+    prefab: {fileID: 125742, guid: 552b7b5872bf41745810a0b7bdabf440, type: 3}
+    scale: 1

@@ -25,6 +25,17 @@ namespace Assets.Scripts.Player
 
         }
 
+        /// <summary>Change la couleur "au repos" du joueur (couleur d'équipe)</summary>
+        public void SetBaseColor(Color color)
+        {
+            _originalColor = color;
+            _renderer.material.color = color;
+            // Les cercles au sol (zones de tir, d'arrêt, charge) prennent aussi la couleur de l'équipe
+            shootDecal.SetTint(color);
+            chargeDecal.SetTint(color);
+            stopDecal.SetTint(color);
+        }
+
         public void Dash()
         {
             _renderer.material.color = Color.beige;

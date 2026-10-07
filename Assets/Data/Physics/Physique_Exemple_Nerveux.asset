@@ -1,0 +1,108 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b72c519da5803d4391318cc5fdc4a27, type: 3}
+  m_Name: Physique_Exemple_Nerveux
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Tuning.PhysicsTuning
+  description: 
+  moveSpeed:
+    enabled: 1
+    value: 6.96
+  chargingMoveFactor:
+    enabled: 0
+    value: 0.2
+  turnSpeed:
+    enabled: 1
+    value: 30
+  shootMinPower:
+    enabled: 0
+    value: 3.8
+  shootMaxPower:
+    enabled: 1
+    value: 6.591
+  maxChargeTime:
+    enabled: 1
+    value: 0.816
+  tapThreshold:
+    enabled: 0
+    value: 0.15
+  shootCooldown:
+    enabled: 0
+    value: 0.5
+  dashSpeed:
+    enabled: 1
+    value: 11.85
+  dashTime:
+    enabled: 1
+    value: 0.142
+  dashPower:
+    enabled: 1
+    value: 5.945
+  dashCooldown:
+    enabled: 1
+    value: 0.2
+  glideSpeed:
+    enabled: 1
+    value: 11.945
+  glideTime:
+    enabled: 1
+    value: 0.953
+  glideFriction:
+    enabled: 0
+    value: 0.08
+  glideCurveStrength:
+    enabled: 0
+    value: 0.8
+  straffSpeed:
+    enabled: 0
+    value: 9
+  straffTime:
+    enabled: 0
+    value: 0.11
+  stopZoneRadius:
+    enabled: 0
+    value: 0.85
+  shootZoneRadius:
+    enabled: 0
+    value: 2.4
+  shootZoneExpandedRadius:
+    enabled: 0
+    value: 3.2
+  dashZoneRadius:
+    enabled: 0
+    value: 4.5
+  dashShootZoneRadius:
+    enabled: 0
+    value: 1.5
+  straffZoneRadius:
+    enabled: 0
+    value: 3.5
+  puckMinSpeed:
+    enabled: 1
+    value: 7.333
+  puckEjectionSpeed:
+    enabled: 0
+    value: 18
+  puckFriction:
+    enabled: 0
+    value: 0.98
+  puckSwerveStrength:
+    enabled: 1
+    value: 0.921
+  puckSpeedInfluence:
+    enabled: 0
+    value: 6
+  puckStopBrake:
+    enabled: 0
+    value: 30
+  physicsRate:
+    enabled: 0
+    value: 120.04808

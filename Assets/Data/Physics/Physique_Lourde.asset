@@ -1,0 +1,111 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9b72c519da5803d4391318cc5fdc4a27, type: 3}
+  m_Name: Physique_Lourde
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Tuning.PhysicsTuning
+  description: "Palet lourd : lent (5), freine vite. Un tap ne fait presque rien,
+    une charge compl\xE8te (1 s) part fort mais s'essouffle avant l'autre bout du
+    terrain.\n\xC0 observer : jeu plus pos\xE9, importance du placement et de la
+    charge, les buts de loin sont-ils encore possibles ?"
+  moveSpeed:
+    enabled: 0
+    value: 5.8
+  chargingMoveFactor:
+    enabled: 0
+    value: 0.2
+  turnSpeed:
+    enabled: 0
+    value: 20
+  shootMinPower:
+    enabled: 1
+    value: 3
+  shootMaxPower:
+    enabled: 1
+    value: 7.5
+  maxChargeTime:
+    enabled: 1
+    value: 1
+  tapThreshold:
+    enabled: 0
+    value: 0.15
+  shootCooldown:
+    enabled: 0
+    value: 0.5
+  dashSpeed:
+    enabled: 0
+    value: 15
+  dashTime:
+    enabled: 0
+    value: 0.15
+  dashPower:
+    enabled: 0
+    value: 5
+  dashCooldown:
+    enabled: 0
+    value: 0.3
+  glideSpeed:
+    enabled: 0
+    value: 11
+  glideTime:
+    enabled: 0
+    value: 1
+  glideFriction:
+    enabled: 0
+    value: 0.08
+  glideCurveStrength:
+    enabled: 0
+    value: 0.8
+  straffSpeed:
+    enabled: 0
+    value: 9
+  straffTime:
+    enabled: 0
+    value: 0.11
+  stopZoneRadius:
+    enabled: 0
+    value: 0.85
+  shootZoneRadius:
+    enabled: 0
+    value: 2.4
+  shootZoneExpandedRadius:
+    enabled: 0
+    value: 3.2
+  dashZoneRadius:
+    enabled: 0
+    value: 4.5
+  dashShootZoneRadius:
+    enabled: 0
+    value: 1.5
+  straffZoneRadius:
+    enabled: 0
+    value: 3.5
+  puckMinSpeed:
+    enabled: 1
+    value: 5
+  puckEjectionSpeed:
+    enabled: 1
+    value: 15
+  puckFriction:
+    enabled: 1
+    value: 0.97
+  puckSwerveStrength:
+    enabled: 0
+    value: 1
+  puckSpeedInfluence:
+    enabled: 0
+    value: 6
+  puckStopBrake:
+    enabled: 0
+    value: 30
+  physicsRate:
+    enabled: 0
+    value: 120.04808

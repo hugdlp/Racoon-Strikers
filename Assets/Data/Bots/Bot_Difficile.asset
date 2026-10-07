@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4f8263ace5389e4085f71997ba3b4a1, type: 3}
+  m_Name: Bot_Difficile
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Bot.BotDifficulty
+  level: 2
+  reactionTime: 0.1
+  anticipation: 1.5
+  mistakeChance: 0.02
+  moveSpeed: 1
+  defenseBias: 0.7
+  dodgeChance: 0.75
+  aimSamples: 24
+  aimError: 4
+  chargeAmount: 0.8
+  maxAimTime: 1
+  dashChance: 0.5

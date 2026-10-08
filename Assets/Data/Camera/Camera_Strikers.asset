@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b99cd50642b7e24abf139d1e91a32d4, type: 3}
+  m_Name: Camera_Strikers
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.CameraRig.CameraProfile
+  displayName: Strikers
+  description: "Cam\xE9ra de t\xE9l\xE9 fa\xE7on Mario Strikers : perspective marqu\xE9e,
+    vue de c\xF4t\xE9 assez basse, suit le palet avec un peu d'avance et zoome sur
+    l'action."
+  data:
+    pitch: 42
+    yaw: 0
+    orthographic: 0
+    fieldOfView: 42
+    puckWeight: 0.6
+    padding: 2.5
+    minSize: 4.5
+    maxSize: 8
+    lookAhead: 0.3
+    arenaAnchor: 0
+    arenaZoom: 0
+    zoomOutToArena: 1
+    ignoreKnockedOutPlayers: 0
+    followSmoothTime: 0.2
+    zoomSmoothTime: 0.5
+    clampToBounds: 1
+    useArenaBounds: 1
+    boundsWidth: 20
+    boundsDepth: 13
+    maxShakeOffset: 0.5
+    maxShakeRoll: 2
+    shakeFrequency: 22
+    traumaDecay: 1.6
+  mixWeights: []

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b99cd50642b7e24abf139d1e91a32d4, type: 3}
+  m_Name: Camera_Melange
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.CameraRig.CameraProfile
+  displayName: "M\xE9lange"
+  description: "M\xE9lange des cam\xE9ras de r\xE9f\xE9rence : les sliders du panneau
+    (F3) dosent chaque preset, les autres r\xE9glages affinent le r\xE9sultat."
+  data:
+    pitch: 67.45
+    yaw: 0
+    orthographic: 0
+    fieldOfView: 49.23
+    puckWeight: 0.22
+    padding: 0.31
+    minSize: 4.62
+    maxSize: 8.95
+    lookAhead: 0.24
+    arenaAnchor: 0.36
+    arenaZoom: 0.5
+    zoomOutToArena: 1
+    ignoreKnockedOutPlayers: 1
+    followSmoothTime: 0.46
+    zoomSmoothTime: 0.45
+    clampToBounds: 0
+    useArenaBounds: 1
+    boundsWidth: 20
+    boundsDepth: 13
+    maxShakeOffset: 0.5
+    maxShakeRoll: 2
+    shakeFrequency: 22
+    traumaDecay: 1.6
+  mixWeights:
+  - 0.33333334
+  - 0.33333334
+  - 0.33333334

@@ -26,6 +26,12 @@ namespace Assets.Scripts.EditorTools
         private const string FxLibraryPath = FxFolder + "/FxLibrary_Default.asset";
         private const string PhysicsFolder = DataRoot + "/Physics";
         private const string DefaultPhysicsPath = PhysicsFolder + "/Physique_Defaut.asset";
+        private const string CameraFolder = DataRoot + "/Camera";
+        private static readonly string[] CameraPresetPaths =
+        {
+            CameraFolder + "/Camera_Strikers.asset", CameraFolder + "/Camera_BoomerangFu.asset", CameraFolder + "/Camera_BrawlStars.asset",
+        };
+        private const string CameraMixPath = CameraFolder + "/Camera_Melange.asset";
         private const string EtfxRoot = "Assets/Epic Toon FX/Prefabs/";
 
         private const string PlayerPrefabPath = "Assets/3D/prefab/Player.prefab";
@@ -37,6 +43,7 @@ namespace Assets.Scripts.EditorTools
         {
             CreateDefaultAssets();
             CreatePhysicsTunings();
+            CreateCameraProfiles();
             AddFxAnchorsToPrefabs();
             SetupOpenScene();
         }
@@ -50,6 +57,7 @@ namespace Assets.Scripts.EditorTools
             var scene = EditorSceneManager.OpenScene("Assets/Scenes/SampleScene.unity");
             CreateDefaultAssets();
             CreatePhysicsTunings();
+            CreateCameraProfiles();
             AddFxAnchorsToPrefabs();
             SetupOpenScene();
             EditorSceneManager.SaveScene(scene);
@@ -238,12 +246,75 @@ namespace Assets.Scripts.EditorTools
             }
             AssetDatabase.CreateAsset(tuning, preset.Path);
         }
+        #region Profils de caméra
+        [MenuItem("Raccoon Strikers/5. Créer les profils de caméra", priority = 24)]
+        public static void CreateCameraProfiles()
+        {
+            EnsureFolder(CameraFolder);
+            CreateCameraProfile(CameraPresetPaths[0], "Strikers",
+                "Caméra de télé façon Mario Strikers : perspective marquée, vue de côté assez basse, suit le palet avec un peu d'avance et zoome sur l'action.",
+                new CameraProfileData
+                {
+                    pitch = 42f, yaw = 0f, orthographic = false, fieldOfView = 42f, puckWeight = 0.6f, padding = 2.5f, minSize = 4.5f, maxSize = 8f,
+                    lookAhead = 0.3f, arenaAnchor = 0f, arenaZoom = 0f, zoomOutToArena = true, followSmoothTime = 0.2f, zoomSmoothTime = 0.5f,
+                });
+            CreateCameraProfile(CameraPresetPaths[1], "Boomerang Fu",
+                "Caméra fixe façon Boomerang Fu : toute l'arène à l'écran, légère perspective, elle ne bouge pas.",
+                new CameraProfileData
+                {
+                    pitch = 62f, yaw = 0f, orthographic = false, fieldOfView = 50f, puckWeight = 0.5f, padding = 2f, minSize = 5f, maxSize = 9f,
+                    lookAhead = 0f, arenaAnchor = 1f, arenaZoom = 1f, zoomOutToArena = true, followSmoothTime = 0.3f, zoomSmoothTime = 0.5f,
+                });
+            CreateCameraProfile(CameraPresetPaths[2], "Brawl Stars",
+                "Caméra façon Brawl Stars : zoom fixe, vue plongeante en perspective, suit l'action de près, l'arène dépasse de l'écran.",
+                new CameraProfileData
+                {
+                    pitch = 57f, yaw = 0f, orthographic = false, fieldOfView = 38f, puckWeight = 0.45f, padding = 2f, minSize = 5.5f, maxSize = 5.5f,
+                    lookAhead = 0.15f, arenaAnchor = 0f, arenaZoom = 0f, zoomOutToArena = false, followSmoothTime = 0.15f, zoomSmoothTime = 0.3f,
+                });
+
+            if (AssetDatabase.LoadAssetAtPath<CameraProfile>(CameraMixPath) == null)
+            {
+                var presets = CameraPresetPaths.Select(AssetDatabase.LoadAssetAtPath<CameraProfile>).Where(p => p != null).ToList();
+                var weights = presets.Select(_ => 1f / presets.Count).ToList();
+                var mix = CreateCameraProfile(CameraMixPath, "Mélange",
+                    "Mélange des caméras de référence : les sliders du panneau (F3) dosent chaque preset, les autres réglages affinent le résultat.",
+                    CameraProfileData.Blend(presets.Select(p => p.data).ToList(), weights));
+                mix.mixWeights = weights;
+                EditorUtility.SetDirty(mix);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Raccoon Strikers] Profils de caméra prêts dans {CameraFolder}");
+        }
+
+        private static CameraProfile CreateCameraProfile(string path, string displayName, string description, CameraProfileData data)
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<CameraProfile>(path);
+            if (existing != null) return existing;
+
+            var profile = ScriptableObject.CreateInstance<CameraProfile>();
+            profile.displayName = displayName;
+            profile.description = description;
+            profile.data = data;
+            AssetDatabase.CreateAsset(profile, path);
+            return profile;
+        }
+        #endregion
+
         [MenuItem("Raccoon Strikers/3. Configurer la scène ouverte", priority = 22)]
         public static void SetupOpenScene()
         {
             var camera = Camera.main;
             if (camera == null) Debug.LogWarning("[Raccoon Strikers] Pas de caméra taguée MainCamera dans la scène.");
-            else if (camera.GetComponent<MatchCamera>() == null) Undo.AddComponent<MatchCamera>(camera.gameObject);
+            else
+            {
+                if (camera.GetComponent<MatchCamera>() == null) Undo.AddComponent<MatchCamera>(camera.gameObject);
+                var cameraTuning = camera.GetComponent<CameraTuningController>();
+                if (cameraTuning == null) cameraTuning = Undo.AddComponent<CameraTuningController>(camera.gameObject);
+                AddMissingToList(cameraTuning, "presets", CameraPresetPaths.Select(p => (Object)AssetDatabase.LoadAssetAtPath<CameraProfile>(p)));
+                AssignIfEmpty(cameraTuning, "mixProfile", AssetDatabase.LoadAssetAtPath<CameraProfile>(CameraMixPath));
+            }
 
             var feel = Object.FindAnyObjectByType<GameFeelController>();
             if (feel == null)
@@ -267,6 +338,12 @@ namespace Assets.Scripts.EditorTools
             if (loader != null) AddMissingToList(loader, "arenas", ArenaTools.ProjectArenas().Where(a => a.GetComponent<MatchController>() != null));
             if (Object.FindAnyObjectByType<MatchHud>() == null)
                 Debug.LogWarning("[Raccoon Strikers] Pas de MatchHud dans la scène : ajoutez-le (sur le Canvas par exemple) pour afficher les scores et les messages.");
+            if (Object.FindAnyObjectByType<MatchMenu>() == null)
+            {
+                var go = new GameObject("Menu");
+                Undo.RegisterCreatedObjectUndo(go, "Create MatchMenu");
+                Undo.AddComponent<MatchMenu>(go);
+            }
 
             var tuningController = Object.FindAnyObjectByType<PhysicsTuningController>();
             if (tuningController == null)
@@ -280,7 +357,7 @@ namespace Assets.Scripts.EditorTools
             AddMissingToList(tuningController, "presets", PhysicsPresets().Select(p => (Object)AssetDatabase.LoadAssetAtPath<PhysicsTuning>(p.Path)));
 
             EditorSceneManager.MarkSceneDirty(scene);
-            Debug.Log("[Raccoon Strikers] Scène configurée (MatchCamera, GameFeel, PhysicsTuning, liste des arènes). Pensez à sauvegarder la scène.");
+            Debug.Log("[Raccoon Strikers] Scène configurée (MatchCamera + profils de caméra, GameFeel, PhysicsTuning, liste des arènes, menu d'avant-match). Pensez à sauvegarder la scène.");
         }
 
         #region Modes

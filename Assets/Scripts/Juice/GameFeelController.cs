@@ -234,8 +234,12 @@ namespace Assets.Scripts.Juice
             UpdateTimeScale();
         }
 
+        /// <summary>Pause gérée ailleurs (menu) : les effets ne touchent plus au timeScale tant qu'elle dure</summary>
+        public static bool Paused { get; set; }
+
         private void UpdateTimeScale()
         {
+            if (Paused) return;
             float now = Time.unscaledTime;
             float target = 1f;
             if (now < _slowMotionUntil) target = _slowMotionScale;

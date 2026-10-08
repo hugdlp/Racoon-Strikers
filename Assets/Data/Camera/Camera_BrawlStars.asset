@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b99cd50642b7e24abf139d1e91a32d4, type: 3}
+  m_Name: Camera_BrawlStars
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.CameraRig.CameraProfile
+  displayName: Brawl Stars
+  description: "Cam\xE9ra fa\xE7on Brawl Stars : zoom fixe, vue plongeante en perspective,
+    suit l'action de pr\xE8s, l'ar\xE8ne d\xE9passe de l'\xE9cran."
+  data:
+    pitch: 57
+    yaw: 0
+    orthographic: 0
+    fieldOfView: 38
+    puckWeight: 0.45
+    padding: 2
+    minSize: 5.5
+    maxSize: 5.5
+    lookAhead: 0.15
+    arenaAnchor: 0
+    arenaZoom: 0
+    zoomOutToArena: 0
+    ignoreKnockedOutPlayers: 0
+    followSmoothTime: 0.15
+    zoomSmoothTime: 0.3
+    clampToBounds: 1
+    useArenaBounds: 1
+    boundsWidth: 20
+    boundsDepth: 13
+    maxShakeOffset: 0.5
+    maxShakeRoll: 2
+    shakeFrequency: 22
+    traumaDecay: 1.6
+  mixWeights: []

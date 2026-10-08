@@ -17,6 +17,7 @@ namespace Assets.Scripts.Match
     /// Déroulé d'un match dans son arène : sur la racine du prefab d'arène, à côté de l'ArenaDefinition.
     /// Crée les équipes du mode de jeu, place les joueurs, complète avec des bots, compte les buts,
     /// gère la victoire et les remises en jeu. L'affichage est fait par le MatchHud de la scène.
+    /// Les choix du menu d'avant-match (<see cref="MatchSettings"/>) fixent le nombre d'humains attendus, de bots et leur niveau.
     /// (Pas de RequireComponent : Unity ajouterait une ArenaDefinition vide aux anciens MatchController de scène.)
     /// </summary>
     public class MatchController : MonoBehaviour
@@ -35,7 +36,10 @@ namespace Assets.Scripts.Match
 
         private ArenaDefinition _arena;
         private GameModeConfig _mode;
+        private MatchSettings _settings;
+        private BotDifficulty _difficulty;
         private readonly List<TeamState> _teams = new();
+        private readonly List<PlayerController> _bots = new();
         private PlayerInputManager _inputManager;
         private MatchPhase _phase = MatchPhase.Kickoff;
         private float _timeLeft;
@@ -45,6 +49,10 @@ namespace Assets.Scripts.Match
 
         public ArenaDefinition Arena => _arena;
         public GameModeConfig Mode => _mode;
+        /// <summary>Mode réglé sur le prefab (lisible sans instancier l'arène ; null = 1v1 par défaut)</summary>
+        public GameModeConfig ConfiguredMode => mode;
+        /// <summary>Nombre total de places (toutes équipes) du mode réglé sur le prefab</summary>
+        public int Capacity => mode != null ? mode.teams.Sum(t => t.playerCount) : 2;
         public IReadOnlyList<TeamState> Teams => _teams;
         public MatchPhase Phase => _phase;
         /// <summary>Temps restant en mode TimeLimit (secondes)</summary>
@@ -52,6 +60,12 @@ namespace Assets.Scripts.Match
         public bool IsSuddenDeath => _suddenDeath;
         /// <summary>Point d'engagement du palet (centre de l'arène)</summary>
         public Vector3 KickoffPosition => _arena.PuckSpawnPosition;
+        /// <summary>Humains dans le match</summary>
+        public int HumanCount => _teams.Sum(t => t.Players.Count(p => p != null && !p.IsBot));
+        /// <summary>Humains attendus d'après le menu (0 = pas de menu : autant qu'il en vient)</summary>
+        public int HumansExpected => _settings?.HumanCount ?? 0;
+        /// <summary>Réglages des bots : niveau choisi dans le menu, sinon celui du mode</summary>
+        public BotDifficulty Difficulty => _difficulty != null ? _difficulty : _mode.ResolveBotDifficulty();
 
         void Awake()
         {
@@ -68,6 +82,8 @@ namespace Assets.Scripts.Match
                 Debug.LogWarning($"[Match] Deux arènes actives ({Instance.name} et {name}) : c'est {name} qui gère le match.", this);
             Instance = this;
             _mode = mode != null ? mode : GameModeConfig.CreateDefault();
+            _settings = MatchSettings.Current;
+            if (_settings != null) _difficulty = BotDifficulty.CreatePreset(_settings.BotLevel);
 
             if (puck == null) puck = GetComponentInChildren<PuckController>(true);
             if (puck == null) puck = FindAnyObjectByType<PuckController>();
@@ -95,7 +111,8 @@ namespace Assets.Scripts.Match
             // Joueurs déjà présents dans la scène ou ayant rejoint avant ce Start
             foreach (var input in PlayerInput.all.ToList()) OnPlayerJoined(input);
 
-            if (_mode.fillWithBots) FillWithBots();
+            FillWithBots();
+            UpdateJoining();
             StartNewMatch();
         }
 
@@ -106,6 +123,10 @@ namespace Assets.Scripts.Match
                 _inputManager.onPlayerJoined -= OnPlayerJoined;
                 _inputManager.onPlayerLeft -= OnPlayerLeft;
             }
+            // Les bots sont à ce match : ils partent avec l'arène (les humains restent)
+            foreach (var bot in _bots)
+                if (bot != null) Destroy(bot.gameObject);
+            _bots.Clear();
             if (Instance == this) Instance = null;
         }
 
@@ -157,6 +178,7 @@ namespace Assets.Scripts.Match
                 {
                     team = GetTeam(bot);
                     team.Players.Remove(bot);
+                    _bots.Remove(bot);
                     Destroy(bot.gameObject);
                 }
             }
@@ -168,6 +190,7 @@ namespace Assets.Scripts.Match
 
             AddPlayer(player, team);
             PlaceAtSpawn(player);
+            UpdateJoining();
         }
 
         private void OnPlayerLeft(PlayerInput input)
@@ -177,7 +200,17 @@ namespace Assets.Scripts.Match
             if (team == null) return;
 
             team.Players.Remove(player);
-            if (_mode.fillWithBots && _phase != MatchPhase.Finished && team.HasRoom) SpawnBot(team);
+            // Sans menu, un bot reprend la place ; avec, la place attend que l'humain revienne
+            if (_settings == null && _mode.fillWithBots && _phase != MatchPhase.Finished && team.HasRoom) SpawnBot(team);
+            UpdateJoining();
+        }
+
+        /// <summary>Avec le menu : on ne peut rejoindre que tant qu'il manque des humains</summary>
+        private void UpdateJoining()
+        {
+            if (_settings == null || _inputManager == null) return;
+            if (HumanCount < _settings.HumanCount) _inputManager.EnableJoining();
+            else _inputManager.DisableJoining();
         }
 
         private TeamState FindTeamWithRoom() => _teams
@@ -192,11 +225,30 @@ namespace Assets.Scripts.Match
             player.AssignTeam(team.Index, team.Color, _mode.applyTeamColors);
         }
 
+        /// <summary>
+        /// Sans menu : toutes les places libres (si le mode le demande). Avec : le nombre de bots choisi,
+        /// en laissant leurs places aux humains attendus.
+        /// </summary>
         private void FillWithBots()
         {
-            foreach (var team in _teams)
-                while (team.HasRoom)
-                    if (SpawnBot(team) == null) return;
+            int toSpawn;
+            if (_settings == null)
+            {
+                if (!_mode.fillWithBots) return;
+                toSpawn = int.MaxValue;
+            }
+            else
+            {
+                int free = _teams.Sum(t => Mathf.Max(0, t.Capacity - t.Players.Count));
+                int reserved = Mathf.Max(0, _settings.HumanCount - HumanCount);
+                toSpawn = Mathf.Min(_settings.BotCount, free - reserved);
+            }
+
+            for (int i = 0; i < toSpawn; i++)
+            {
+                var team = FindTeamWithRoom();
+                if (team == null || SpawnBot(team) == null) return;
+            }
         }
 
         private PlayerController SpawnBot(TeamState team)
@@ -216,7 +268,7 @@ namespace Assets.Scripts.Match
             var playerInput = go.GetComponent<PlayerInput>();
             if (playerInput != null) DestroyImmediate(playerInput);
 
-            var difficulty = _mode.ResolveBotDifficulty();
+            var difficulty = Difficulty;
             go.name = $"Bot {++_botCounter} ({difficulty.name})";
             go.transform.SetParent(null, false);
             Destroy(holder);
@@ -232,6 +284,7 @@ namespace Assets.Scripts.Match
             player.IsBot = true;
             player.ShowAimPreview = false;
             go.AddComponent<BotController>().Initialize(this, difficulty);
+            _bots.Add(player);
 
             AddPlayer(player, team);
             PlaceAtSpawn(player);

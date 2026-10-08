@@ -9,7 +9,8 @@ namespace Assets.Scripts.CameraRig
     /// <summary>
     /// Caméra de match : cadre le palet et les joueurs en même temps, zoome selon leur écartement,
     /// reste dans les limites du terrain et gère le tremblement / les focus de la juiciness.
-    /// Garde l'angle de vue réglé dans la scène (orthographique ou perspective).
+    /// Part de l'angle de vue réglé dans la scène (orthographique ou perspective) ; un <see cref="CameraProfileData"/>
+    /// appliqué (profil de caméra choisi avant le match ou en jeu) remplace tous ses réglages.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public class MatchCamera : MonoBehaviour
@@ -29,6 +30,14 @@ namespace Assets.Scripts.CameraRig
         [SerializeField] private float groundHeight = 0f;
         [Tooltip("Ignore les joueurs KO dans le cadrage")]
         [SerializeField] private bool ignoreKnockedOutPlayers = false;
+        [Tooltip("La caméra vise en avant du palet, selon sa vitesse (secondes d'avance)")]
+        [SerializeField] private float lookAhead = 0f;
+        [Tooltip("0 = suit les joueurs et le palet, 1 = reste centrée sur l'arène")]
+        [Range(0, 1)] [SerializeField] private float arenaAnchor = 0f;
+        [Tooltip("0 = zoome selon l'écartement des cibles, 1 = montre toujours l'arène entière")]
+        [Range(0, 1)] [SerializeField] private float arenaZoom = 0f;
+        [Tooltip("Autorise à dézoomer au-delà de la taille max pour montrer toute l'arène si les joueurs sont aux quatre coins")]
+        [SerializeField] private bool zoomOutToArena = true;
 
         [Header("Lissage (temps réel, insensible aux ralentis)")]
         [SerializeField] private float followSmoothTime = 0.25f;
@@ -36,7 +45,7 @@ namespace Assets.Scripts.CameraRig
 
         [Header("Limites du terrain")]
         [SerializeField] private bool clampToBounds = true;
-        [Tooltip("Reprend les limites de l'arène (ArenaDefinition) si elle en définit, et autorise à dézoomer assez pour la montrer en entier")]
+        [Tooltip("Reprend les limites de l'arène (ArenaDefinition) si elle en définit")]
         [SerializeField] private bool useArenaBounds = true;
         [Tooltip("Centre (XZ) de la zone à ne pas dépasser (le terrain)")]
         [SerializeField] private Vector2 boundsCenter = Vector2.zero;
@@ -54,8 +63,14 @@ namespace Assets.Scripts.CameraRig
 
         private Camera _camera;
         private Vector3 _lookOffset;      // position caméra - point visé au sol
+        private float _orthoDistance;     // recul de la caméra en orthographique (n'influe pas sur l'image)
         private float _perspectiveTan;    // tan(fov/2) pour la perspective
         private Quaternion _baseRotation;
+
+        // Limites fournies par l'arène chargée (remplacent boundsCenter / boundsSize si useArenaBounds)
+        private bool _hasArenaBounds;
+        private Vector2 _arenaBoundsCenter;
+        private Vector2 _arenaBoundsSize;
 
         private Vector3 _lookPoint;
         private Vector3 _lookVelocity;
@@ -101,35 +116,112 @@ namespace Assets.Scripts.CameraRig
                 : transform.position + transform.forward * 10f;
 
             _lookOffset = transform.position - groundPoint;
+            _orthoDistance = Mathf.Max(5f, _lookOffset.magnitude);
             _perspectiveTan = Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
         }
 
         void Start()
         {
-            if (useArenaBounds) ApplyArenaBounds();
+            ReadArenaBounds(ArenaLoader.FindPlacedArena() ?? FindAnyObjectByType<ArenaDefinition>());
         }
 
-        private void ApplyArenaBounds()
+        void OnEnable()
         {
-            var arena = FindAnyObjectByType<ArenaDefinition>();
-            if (arena == null || arena.cameraBoundsSize.x <= 0 || arena.cameraBoundsSize.y <= 0) return;
-
-            boundsSize = arena.cameraBoundsSize;
-            boundsCenter = new Vector2(arena.transform.position.x, arena.transform.position.z);
-
-            // Taille qui montre toute l'arène : la caméra peut dézoomer jusque-là si les joueurs sont aux quatre coins
-            float aspect = Mathf.Max(_camera.aspect, 0.01f);
-            float upPerUnit = Mathf.Abs(Vector3.Dot(Flat(_baseRotation * Vector3.forward), ScreenUp()));
-            float fitSize = Mathf.Max(boundsSize.x * 0.5f / aspect, boundsSize.y * 0.5f * upPerUnit);
-            maxSize = Mathf.Max(maxSize, fitSize);
+            Main = this;
+            ArenaLoader.ArenaLoaded += ReadArenaBounds;
         }
-
-        void OnEnable() => Main = this;
 
         void OnDisable()
         {
+            ArenaLoader.ArenaLoaded -= ReadArenaBounds;
             if (Main == this) Main = null;
         }
+
+        #region Profils
+        /// <summary>Réglages actuels de la caméra (ceux de la scène tant qu'aucun profil n'a été appliqué)</summary>
+        public CameraProfileData Capture()
+        {
+            Vector3 euler = _baseRotation.eulerAngles;
+            return new CameraProfileData
+            {
+                pitch = euler.x,
+                yaw = euler.y > 180f ? euler.y - 360f : euler.y,
+                orthographic = _camera.orthographic,
+                fieldOfView = _camera.fieldOfView,
+                puckWeight = puckWeight,
+                padding = padding,
+                minSize = minSize,
+                maxSize = maxSize,
+                lookAhead = lookAhead,
+                arenaAnchor = arenaAnchor,
+                arenaZoom = arenaZoom,
+                zoomOutToArena = zoomOutToArena,
+                ignoreKnockedOutPlayers = ignoreKnockedOutPlayers,
+                followSmoothTime = followSmoothTime,
+                zoomSmoothTime = zoomSmoothTime,
+                clampToBounds = clampToBounds,
+                useArenaBounds = useArenaBounds,
+                boundsWidth = boundsSize.x,
+                boundsDepth = boundsSize.y,
+                maxShakeOffset = maxShakeOffset,
+                maxShakeRoll = maxShakeRoll,
+                shakeFrequency = shakeFrequency,
+                traumaDecay = traumaDecay,
+            };
+        }
+
+        /// <summary>Applique un profil : point de vue, projection et tous les réglages (le point visé et le zoom en cours sont gardés)</summary>
+        public void Apply(CameraProfileData data)
+        {
+            if (data == null) return;
+            if (_camera == null) _camera = GetComponent<Camera>();
+
+            puckWeight = data.puckWeight;
+            padding = data.padding;
+            minSize = data.minSize;
+            maxSize = Mathf.Max(data.maxSize, data.minSize);
+            lookAhead = data.lookAhead;
+            arenaAnchor = data.arenaAnchor;
+            arenaZoom = data.arenaZoom;
+            zoomOutToArena = data.zoomOutToArena;
+            ignoreKnockedOutPlayers = data.ignoreKnockedOutPlayers;
+            followSmoothTime = data.followSmoothTime;
+            zoomSmoothTime = data.zoomSmoothTime;
+            clampToBounds = data.clampToBounds;
+            useArenaBounds = data.useArenaBounds;
+            boundsSize = new Vector2(data.boundsWidth, data.boundsDepth);
+            maxShakeOffset = data.maxShakeOffset;
+            maxShakeRoll = data.maxShakeRoll;
+            shakeFrequency = data.shakeFrequency;
+            traumaDecay = data.traumaDecay;
+
+            _baseRotation = Quaternion.Euler(Mathf.Clamp(data.pitch, 1f, 89.9f), data.yaw, 0f);
+            _camera.orthographic = data.orthographic;
+            _camera.fieldOfView = Mathf.Clamp(data.fieldOfView, 1f, 179f);
+            _perspectiveTan = Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            _lookOffset = -(_baseRotation * Vector3.forward) * _orthoDistance;
+        }
+
+        private void ReadArenaBounds(ArenaDefinition arena)
+        {
+            _hasArenaBounds = arena != null && arena.cameraBoundsSize.x > 0 && arena.cameraBoundsSize.y > 0;
+            if (!_hasArenaBounds) return;
+            _arenaBoundsSize = arena.cameraBoundsSize;
+            _arenaBoundsCenter = new Vector2(arena.transform.position.x, arena.transform.position.z);
+        }
+
+        private bool ArenaBoundsActive => useArenaBounds && _hasArenaBounds;
+        private Vector2 BoundsCenter => ArenaBoundsActive ? _arenaBoundsCenter : boundsCenter;
+        private Vector2 BoundsSize => ArenaBoundsActive ? _arenaBoundsSize : boundsSize;
+
+        /// <summary>Taille qui montre tout le terrain (ses limites) à l'écran</summary>
+        private float FitSize(float aspect)
+        {
+            Vector2 bounds = BoundsSize;
+            float upPerUnit = Mathf.Abs(Vector3.Dot(Flat(_baseRotation * Vector3.forward), ScreenUp()));
+            return Mathf.Max(bounds.x * 0.5f / aspect, bounds.y * 0.5f * upPerUnit);
+        }
+        #endregion
 
         void LateUpdate()
         {
@@ -175,8 +267,19 @@ namespace Assets.Scripts.CameraRig
             }
 
             bool hasPuck = PuckController.All.Count > 0;
-            Vector3 puckPos = hasPuck ? PuckController.All[0].transform.position : Vector3.zero;
-            if (hasPuck) _targets.Add(puckPos);
+            var puck = hasPuck ? PuckController.All[0] : null;
+            Vector3 puckPos = hasPuck ? puck.transform.position : Vector3.zero;
+            if (hasPuck)
+            {
+                // Anticipation : la caméra vise là où le palet va (le palet lui-même reste dans les cibles à cadrer)
+                if (lookAhead > 0f && puck.Rb != null && !puck.Rb.isKinematic)
+                {
+                    Vector3 velocity = puck.Rb.linearVelocity;
+                    velocity.y = 0f;
+                    puckPos += velocity * lookAhead;
+                }
+                _targets.Add(puck.transform.position);
+            }
             if (_targets.Count == 0) return false;
 
             if (playerCount == 0) point = puckPos;
@@ -184,32 +287,39 @@ namespace Assets.Scripts.CameraRig
             else point = Vector3.Lerp(playersSum / playerCount, puckPos, puckWeight);
             point.y = groundHeight;
 
+            Vector2 boundsCenterNow = BoundsCenter;
+            var arenaCenter = new Vector3(boundsCenterNow.x, groundHeight, boundsCenterNow.y);
+            if (arenaAnchor > 0f) point = Vector3.Lerp(point, arenaCenter, arenaAnchor);
+
             float aspect = Mathf.Max(_camera.aspect, 0.01f);
+            float fitSize = FitSize(aspect);
+            float maxSizeNow = zoomOutToArena ? Mathf.Max(maxSize, fitSize) : maxSize;
             if (Time.unscaledTime < _focusUntil)
             {
-                size = FrameWithFocus(ref point, aspect);
+                size = FrameWithFocus(ref point, aspect, maxSizeNow);
             }
             else
             {
                 size = RequiredSize(point, aspect);
-                if (size > maxSize)
+                if (size > maxSizeNow)
                 {
-                    size = maxSize;
+                    size = maxSizeNow;
                     // Tout le monde ne rentre pas : le palet reste prioritaire
-                    if (hasPuck) point = KeepInFrame(point, puckPos, size, aspect);
+                    if (hasPuck) point = KeepInFrame(point, puck.transform.position, size, aspect);
                 }
                 size = Mathf.Max(size, minSize);
             }
+            if (arenaZoom > 0f) size = Mathf.Lerp(size, fitSize, arenaZoom);
 
             if (clampToBounds)
             {
                 // Garde les bords de l'image dans le terrain (centré si le terrain est plus petit que l'image)
-                Vector2 half = boundsSize * 0.5f;
+                Vector2 half = BoundsSize * 0.5f;
                 float halfWidth = size * aspect;
                 float upPerUnit = Mathf.Abs(Vector3.Dot(Flat(_baseRotation * Vector3.forward), ScreenUp()));
                 float halfDepth = upPerUnit > 0.01f ? size / upPerUnit : half.y;
-                point.x = ClampCentered(point.x, boundsCenter.x, half.x - halfWidth);
-                point.z = ClampCentered(point.z, boundsCenter.y, half.y - halfDepth);
+                point.x = ClampCentered(point.x, boundsCenterNow.x, half.x - halfWidth);
+                point.z = ClampCentered(point.z, boundsCenterNow.y, half.y - halfDepth);
             }
             return true;
         }
@@ -218,7 +328,7 @@ namespace Assets.Scripts.CameraRig
         /// Le point du focus (ex : but marqué) devient une cible de plus : la caméra s'en rapproche et zoome,
         /// sans jamais sortir un joueur du cadre (le zoom s'arrête dès que tout le monde est juste visible).
         /// </summary>
-        private float FrameWithFocus(ref Vector3 point, float aspect)
+        private float FrameWithFocus(ref Vector3 point, float aspect, float maxSizeNow)
         {
             var focus = new Vector3(_focusPoint.x, groundHeight, _focusPoint.z);
             _targets.Add(focus);
@@ -230,10 +340,10 @@ namespace Assets.Scripts.CameraRig
             {
                 point = Vector3.Lerp(start, focus, weight);
                 size = RequiredSize(point, aspect);
-                if (size <= maxSize || weight < 0.05f) break;
+                if (size <= maxSizeNow || weight < 0.05f) break;
                 weight *= 0.5f; // trop décentré pour garder tout le monde : on se rapproche moins du focus
             }
-            return Mathf.Clamp(size, minSize * _focusZoom, maxSize);
+            return Mathf.Clamp(size, minSize * _focusZoom, maxSizeNow);
         }
 
         /// <summary>Demi-hauteur visible nécessaire pour voir toutes les cibles depuis ce point</summary>
@@ -319,8 +429,9 @@ namespace Assets.Scripts.CameraRig
         private void OnDrawGizmosSelected()
         {
             if (!clampToBounds) return;
+            Vector2 center = BoundsCenter, size = BoundsSize;
             Gizmos.color = Color.cyan;
-            Gizmos.DrawWireCube(new Vector3(boundsCenter.x, groundHeight, boundsCenter.y), new Vector3(boundsSize.x, 0.1f, boundsSize.y));
+            Gizmos.DrawWireCube(new Vector3(center.x, groundHeight, center.y), new Vector3(size.x, 0.1f, size.y));
         }
     }
 }

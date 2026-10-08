@@ -8,7 +8,7 @@ namespace Assets.Scripts.Match
 {
     /// <summary>
     /// Affichage du match, dans la scène de jeu (l'UI ne fait pas partie des arènes) : scores, temps, messages.
-    /// Suit le MatchController de l'arène chargée, qui ne connaît pas l'UI.
+    /// Suit le MatchController de l'arène chargée, qui ne connaît pas l'UI ; s'efface quand il n'y a pas de match (menu).
     /// </summary>
     public class MatchHud : MonoBehaviour
     {
@@ -24,8 +24,13 @@ namespace Assets.Scripts.Match
         [SerializeField] private Text messageText;
 
         private MatchController _match;
+        private bool _bound; // _match détruit avec l'arène devient "null" : on ne peut pas s'y fier pour savoir s'il faut délier
         private readonly List<Text> _teamTexts = new();
         private readonly List<int> _shownScores = new();
+        // Ce que Bind a changé dans la scène, pour le défaire au match suivant
+        private readonly List<Text> _createdTexts = new();
+        private readonly List<GameObject> _hiddenObjects = new();
+        private readonly List<(RectTransform rect, Vector2 position)> _movedTexts = new();
         private string _goalMessage = "";
         private string _endMessage = "";
         private string _shownMessage;
@@ -37,6 +42,7 @@ namespace Assets.Scripts.Match
             Instance = this;
             ShowPoints(false);
             SetMessage("");
+            ClearTexts();
         }
 
         void OnEnable()
@@ -59,11 +65,18 @@ namespace Assets.Scripts.Match
         /// <summary>Texte de score d'une équipe (pour les effets), ou null</summary>
         public Text GetScoreText(TeamState team) => team != null && team.Index < _teamTexts.Count ? _teamTexts[team.Index] : null;
 
+        /// <summary>Un match est affiché</summary>
+        public bool IsBound => _bound;
+
         void Update()
         {
             var match = MatchController.Instance;
-            if (match == null) return;
-            if (match != _match) Bind(match);
+            if (match == null)
+            {
+                if (_bound) Unbind();
+                return;
+            }
+            if (!_bound || match != _match) Bind(match);
 
             var teams = match.Teams;
             for (int i = 0; i < teams.Count && i < _teamTexts.Count; i++)
@@ -84,14 +97,14 @@ namespace Assets.Scripts.Match
         /// <summary>Associe un texte de score à chaque équipe du match (en dupliquant le premier s'il en manque)</summary>
         private void Bind(MatchController match)
         {
+            if (_bound) Unbind();
             _match = match;
-            _teamTexts.Clear();
-            _shownScores.Clear();
-            _shownTimer = int.MinValue;
+            _bound = true;
+            _goalMessage = "";
+            _endMessage = "";
 
             var teams = match.Teams;
             var template = scoreTexts.FirstOrDefault(t => t != null);
-            bool created = false;
             for (int i = 0; i < teams.Count; i++)
             {
                 var text = i < scoreTexts.Count ? scoreTexts[i] : null;
@@ -99,7 +112,7 @@ namespace Assets.Scripts.Match
                 {
                     text = Instantiate(template, template.transform.parent);
                     text.name = $"Score {teams[i].Name}";
-                    created = true;
+                    _createdTexts.Add(text);
                 }
                 // Le score prend la couleur de l'équipe, comme ses joueurs
                 if (text != null && match.Mode.applyTeamColors) text.color = teams[i].Color;
@@ -111,7 +124,7 @@ namespace Assets.Scripts.Match
             for (int i = teams.Count; i < scoreTexts.Count; i++)
                 if (scoreTexts[i] != null) scoreTexts[i].text = "";
 
-            if (created) AlignScores(template);
+            if (_createdTexts.Count > 0) AlignScores(template);
         }
 
         private void AlignScores(Text template)
@@ -120,12 +133,48 @@ namespace Assets.Scripts.Match
             float spacing = Mathf.Max(template.rectTransform.rect.width, 120f) * 1.1f;
             float y = template.rectTransform.anchoredPosition.y;
             for (int i = 0; i < shown.Count; i++)
+            {
+                if (!_createdTexts.Contains(shown[i])) _movedTexts.Add((shown[i].rectTransform, shown[i].rectTransform.anchoredPosition));
                 shown[i].rectTransform.anchoredPosition = new Vector2((i - (shown.Count - 1) * 0.5f) * spacing, y);
+            }
 
             // Les autres textes à côté des scores (le séparateur "-" du 1v1) n'ont plus de sens
             foreach (Transform child in template.transform.parent)
-                if (child.TryGetComponent<Text>(out var other) && !shown.Contains(other) && other != timerText && other != messageText)
-                    child.gameObject.SetActive(false);
+            {
+                if (!child.gameObject.activeSelf || !child.TryGetComponent<Text>(out var other) || shown.Contains(other) || other == timerText || other == messageText) continue;
+                child.gameObject.SetActive(false);
+                _hiddenObjects.Add(child.gameObject);
+            }
+        }
+
+        /// <summary>Plus de match : efface l'affichage et remet la scène comme avant Bind</summary>
+        private void Unbind()
+        {
+            _match = null;
+            _bound = false;
+            foreach (var created in _createdTexts)
+                if (created != null) Destroy(created.gameObject);
+            _createdTexts.Clear();
+            foreach (var (rect, position) in _movedTexts)
+                if (rect != null) rect.anchoredPosition = position;
+            _movedTexts.Clear();
+            foreach (var hidden in _hiddenObjects)
+                if (hidden != null) hidden.SetActive(true);
+            _hiddenObjects.Clear();
+
+            _teamTexts.Clear();
+            _shownScores.Clear();
+            ClearTexts();
+            ShowPoints(false);
+            SetMessage("");
+        }
+
+        private void ClearTexts()
+        {
+            foreach (var text in scoreTexts)
+                if (text != null) text.text = "";
+            if (timerText != null) timerText.text = "";
+            _shownTimer = int.MinValue;
         }
 
         private void OnGoalScored(GoalInfo info) =>

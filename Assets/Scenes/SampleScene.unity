@@ -176,6 +176,52 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
+--- !u!1 &111724400
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 111724402}
+  - component: {fileID: 111724401}
+  m_Layer: 0
+  m_Name: Menu
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &111724401
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 111724400}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb1da098cd719cd4cb831e478776013d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.MatchMenu
+  maxHumans: 4
+  rememberChoices: 1
+--- !u!4 &111724402
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 111724400}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &182740335
 GameObject:
   m_ObjectHideFlags: 0
@@ -347,6 +393,7 @@ GameObject:
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
   - component: {fileID: 330585548}
+  - component: {fileID: 330585549}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -490,6 +537,10 @@ MonoBehaviour:
   maxSize: 7
   groundHeight: 0
   ignoreKnockedOutPlayers: 0
+  lookAhead: 0
+  arenaAnchor: 0
+  arenaZoom: 0
+  zoomOutToArena: 1
   followSmoothTime: 0.25
   zoomSmoothTime: 0.45
   clampToBounds: 1
@@ -500,6 +551,27 @@ MonoBehaviour:
   maxShakeRoll: 2
   shakeFrequency: 22
   traumaDecay: 1.6
+--- !u!114 &330585549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: edb77b0d235af7747bd8041f3879c413, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.CameraRig.CameraTuningController
+  activeProfile: {fileID: 0}
+  presets:
+  - {fileID: 11400000, guid: b0a175ae7e907004ba85be9d7f31ee52, type: 2}
+  - {fileID: 11400000, guid: 927f28645fb723144990cc26e1130b69, type: 2}
+  - {fileID: 11400000, guid: a8d1d08ed9bc37e42804fe02c361b055, type: 2}
+  mixProfile: {fileID: 11400000, guid: 5e1fe7103387f4641af99f8f439784c8, type: 2}
+  togglePanelKey: 96
+  nextProfileKey: 97
+  showPanelOnStart: 0
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -1349,3 +1421,4 @@ SceneRoots:
   - {fileID: 18458930}
   - {fileID: 1684995641}
   - {fileID: 2002298775}
+  - {fileID: 111724402}

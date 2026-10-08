@@ -41,6 +41,8 @@ namespace Assets.Scripts.Tuning
         private readonly Dictionary<PhysicsTuning, string> _originals = new();
 
         public PhysicsTuning ActiveConfig => activeConfig;
+        /// <summary>Configs proposées en jeu (menu d'avant-match, F2)</summary>
+        public IReadOnlyList<PhysicsTuning> Presets => presets;
         public Key TogglePanelKey => togglePanelKey;
         public Key TogglePanelKeyAlt => togglePanelKeyAlt;
         public Key NextPresetKey => nextPresetKey;

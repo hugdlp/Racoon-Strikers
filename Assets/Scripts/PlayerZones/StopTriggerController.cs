@@ -28,13 +28,23 @@ namespace Assets.Scripts.PlayerZones
         protected override void OnTriggerEnter(Collider other)
         {
             base.OnTriggerEnter(other);
-            if (!other.CompareTag("Puck") || _puckController == null) return;
+            if (!other.CompareTag("Puck")) return;
+            // Le palet qui vient d'entrer (il peut y en avoir deux : palet en carton)
+            var puck = other.GetComponent<PuckController>();
+            if (puck == null) return;
 
-
-            if (_puckController.CanEject && _player.State != PlayerState.Dashing)
+            // Tir ultra : pas d'arrêt ni de KO, le joueur est éjecté et le palet continue
+            if (puck.IsUltra)
             {
-                if (!_puckController.CanBeHitBy(_playerCollider)) return;
-                _puckController.PinchPuck(_playerCollider);
+                puck.HandleUltraContact(_player);
+                return;
+            }
+
+
+            if (puck.CanEject && _player.State != PlayerState.Dashing)
+            {
+                if (!puck.CanBeHitBy(_playerCollider)) return;
+                puck.PinchPuck(_playerCollider);
                 _player.KnockOut();
             }
 

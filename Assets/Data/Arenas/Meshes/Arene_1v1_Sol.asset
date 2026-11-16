@@ -17,8 +17,8 @@ Mesh:
     firstVertex: 0
     vertexCount: 5
     localAABB:
-      m_Center: {x: 0, y: 0, z: 0.00000047683716}
-      m_Extent: {x: 8.300001, y: 0, z: 5.5000005}
+      m_Center: {x: 0.00000023841858, y: 0, z: 0.00000047683716}
+      m_Extent: {x: 7.6522226, y: 0, z: 5.0707498}
   m_Shapes:
     vertices: []
     shapes: []
@@ -32,10 +32,10 @@ Mesh:
     m_Data: 
   m_MeshCompression: 0
   m_IsReadable: 1
-  m_KeepVertices: 1
-  m_KeepIndices: 1
+  m_KeepVertices: 0
+  m_KeepIndices: 0
   m_IndexFormat: 0
-  m_IndexBuffer: 000002000100000003000200000004000300000001000400
+  m_IndexBuffer: 000002000100000003000200000004000300000001000400y
   m_VertexData:
     serializedVersion: 3
     m_VertexCount: 5
@@ -97,7 +97,7 @@ Mesh:
       format: 0
       dimension: 0
     m_DataSize: 160
-    _typelessdata: 000000000000000000000000000000000000803f000000000000000000000000cccc04c1000000000000b0c0000000000000803f00000000e07a54bfcdcc0cbfcecc0441000000000000b0c0000000000000803f00000000e37a543fcdcc0cbfcccc044100000000feffaf40000000000000803f00000000e07a543fcbcc0c3fcecc04c1000000000200b040000000000000803f00000000e37a54bfcfcc0c3f
+    _typelessdata: 000000000000000000000000000000000000803f00000000000000000000000000dff4c0000000009443a2c0000000000000803f000000009ae543bfaacf01bf03dff440000000009443a2c0000000000000803f000000009ce5433faacf01bfffdef440000000009243a240000000000000803f0000000099e5433fa8cf013f02dff4c0000000009643a240000000000000803f000000009be543bfabcf013f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0
@@ -151,10 +151,11 @@ Mesh:
       m_BitSize: 0
     m_UVInfo: 0
   m_LocalAABB:
-    m_Center: {x: 0, y: 0, z: 0.00000047683716}
-    m_Extent: {x: 8.300001, y: 0, z: 5.5000005}
-  m_MeshUsageFlags: 0
+    m_Center: {x: 0.00000023841858, y: 0, z: 0.00000047683716}
+    m_Extent: {x: 7.6522226, y: 0, z: 5.0707498}
   m_CookingOptions: 30
+  m_PreBakeConvexCollisionMesh: 0
+  m_PreBakeTriangleCollisionMesh: 0
   m_BakedConvexCollisionMesh: 
   m_BakedTriangleCollisionMesh: 
   'm_MeshMetrics[0]': 1

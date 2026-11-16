@@ -44,6 +44,14 @@ namespace Assets.Scripts.Bot
         [Tooltip("Chance de dasher sur le palet quand il est bien aligné avec le but adverse")]
         [Range(0, 1)] public float dashChance = 0.25f;
 
+        [Header("Objets")]
+        [Tooltip("Chance par décision d'aller ramasser un objet de son camp quand rien ne presse")]
+        [Range(0, 1)] public float itemPickupChance = 0.5f;
+        [Tooltip("Chance par décision d'utiliser son objet quand c'est le bon moment")]
+        [Range(0, 1)] public float itemUseChance = 0.5f;
+        [Tooltip("Chance de suivre le faux palet quand un adversaire tire avec le leurre")]
+        [Range(0, 1)] public float decoyGullibility = 0.5f;
+
         public static BotDifficulty CreatePreset(BotLevel level)
         {
             var d = CreateInstance<BotDifficulty>();
@@ -63,6 +71,9 @@ namespace Assets.Scripts.Bot
                     d.chargeAmount = 0.2f;
                     d.maxAimTime = 0.5f;
                     d.dashChance = 0.05f;
+                    d.itemPickupChance = 0.25f;
+                    d.itemUseChance = 0.25f;
+                    d.decoyGullibility = 0.7f;
                     break;
                 case BotLevel.Normal:
                     // valeurs par défaut des champs
@@ -79,6 +90,9 @@ namespace Assets.Scripts.Bot
                     d.chargeAmount = 0.8f;
                     d.maxAimTime = 1f;
                     d.dashChance = 0.5f;
+                    d.itemPickupChance = 0.8f;
+                    d.itemUseChance = 0.8f;
+                    d.decoyGullibility = 0.3f;
                     break;
             }
             return d;

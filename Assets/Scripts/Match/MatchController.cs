@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Assets.Scripts.Bot;
 using Assets.Scripts.Core;
+using Assets.Scripts.Items;
 using Assets.Scripts.Player;
 using Assets.Scripts.Puck;
 using UnityEngine;
@@ -46,8 +47,11 @@ namespace Assets.Scripts.Match
         private bool _suddenDeath;
         private Coroutine _flowCoroutine;
         private int _botCounter;
+        private ItemSpawner _items;
 
         public ArenaDefinition Arena => _arena;
+        /// <summary>Objets au sol et jauges d'apparition</summary>
+        public ItemSpawner Items => _items;
         public GameModeConfig Mode => _mode;
         /// <summary>Mode réglé sur le prefab (lisible sans instancier l'arène ; null = 1v1 par défaut)</summary>
         public GameModeConfig ConfiguredMode => mode;
@@ -97,6 +101,11 @@ namespace Assets.Scripts.Match
             _arena.CachePuckSpawn();
 
             CreateTeams();
+
+            // Objets (bouton X) : apparition et ramassage pendant le match
+            _items = GetComponent<ItemSpawner>();
+            if (_items == null) _items = gameObject.AddComponent<ItemSpawner>();
+            _items.Initialize(this, _arena);
         }
 
         void Start()
@@ -293,12 +302,18 @@ namespace Assets.Scripts.Match
 
         private void PlaceAtSpawn(PlayerController player)
         {
-            var team = GetTeam(player);
-            if (team == null) return;
-
-            int index = team.Players.IndexOf(player);
-            var (position, facing) = _arena.GetSpawn(team.Index, index, Mathf.Max(team.Capacity, team.Players.Count), player.transform.position.y);
+            if (GetTeam(player) == null) return;
+            var (position, facing) = GetRespawn(player);
             player.PlaceForKickoff(position, facing);
+        }
+
+        /// <summary>Point d'apparition d'un joueur (mise en jeu, retour après une éjection)</summary>
+        public (Vector3 position, Vector3 facing) GetRespawn(PlayerController player)
+        {
+            var team = GetTeam(player);
+            if (team == null) return (player.transform.position, player.Forward);
+            int index = Mathf.Max(0, team.Players.IndexOf(player));
+            return _arena.GetSpawn(team.Index, index, Mathf.Max(team.Capacity, team.Players.Count), player.transform.position.y);
         }
 
         private void PlaceAllAtSpawn()
@@ -317,6 +332,7 @@ namespace Assets.Scripts.Match
             if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
 
             foreach (var team in _teams) team.Score = 0;
+            if (_items != null) _items.ResetForNewMatch();
             _timeLeft = _mode.matchDuration;
             _suddenDeath = false;
 
@@ -340,6 +356,14 @@ namespace Assets.Scripts.Match
         public void OnGoal(Collider goalCollider, PuckController scoredPuck)
         {
             if (_phase != MatchPhase.Playing) return;
+
+            // Palet en carton (leurre) : il disparaît, pas de point
+            if (scoredPuck != null && scoredPuck.IsDecoy)
+            {
+                var cardboard = scoredPuck.GetComponent<CardboardPuck>();
+                if (cardboard != null) cardboard.Vanish();
+                return;
+            }
 
             var conceding = _teams.FirstOrDefault(t => t.Goal == goalCollider);
             if (conceding == null) return; // but non utilisé par ce mode

@@ -59,7 +59,7 @@ namespace Assets.Scripts.EditorTools
             EditorGUILayout.LabelField("Zones des joueurs", EditorStyles.boldLabel);
             settings.zoneDelimiters = EditorGUILayout.Toggle(new GUIContent("Séparer les zones", "Ligne médiane (2 équipes) ou séparations entre secteurs : chaque équipe reste chez elle"), settings.zoneDelimiters);
             settings.delimiterThickness = EditorGUILayout.Slider("Épaisseur des séparations", settings.delimiterThickness, 0.2f, 3f);
-            settings.goalZoneDepth = EditorGUILayout.Slider(new GUIContent("Zone interdite devant le but", "Sur la largeur du but : profondeur côté terrain (elle déborde d'autant dans le but). 0 = pas de zone"), settings.goalZoneDepth, 0f, 3f);
+            settings.goalZoneDepth = EditorGUILayout.Slider(new GUIContent("Zone interdite dans le but", "Sur la largeur du but, à partir de la face des murs (rien ne dépasse dans le terrain) : moitié de sa profondeur dans le but. 0 = pas de zone"), settings.goalZoneDepth, 0f, 3f);
 
             EditorGUILayout.LabelField("Apparition", EditorStyles.boldLabel);
             settings.spawnDistance = EditorGUILayout.Slider(new GUIContent("Distance au but", "Centre du but → points d'apparition"), settings.spawnDistance, 1f, 15f);
@@ -159,7 +159,8 @@ namespace Assets.Scripts.EditorTools
                 {
                     Vector3 depth = n * s.goalZoneDepth;
                     Handles.color = new Color(0.5f, 0.5f, 0.5f);
-                    Handles.DrawAAConvexPolygon(Gui(middle - halfGoal - depth), Gui(middle + halfGoal - depth), Gui(middle + halfGoal + depth), Gui(middle - halfGoal + depth));
+                    // Dans l'embouchure du but, à partir de la face des murs
+                    Handles.DrawAAConvexPolygon(Gui(middle - halfGoal), Gui(middle + halfGoal), Gui(middle + halfGoal + 2f * depth), Gui(middle - halfGoal + 2f * depth));
                 }
 
                 Handles.color = TeamColors[team % TeamColors.Length];

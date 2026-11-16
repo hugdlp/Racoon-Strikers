@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Assets.Scripts.Core;
+using Assets.Scripts.Items;
+using CartSettings = Assets.Scripts.Items.CartSettings;
 using Assets.Scripts.PlayerZones;
 using Assets.Scripts.Puck;
 using Assets.Scripts.Tuning;
@@ -50,6 +52,8 @@ namespace Assets.Scripts.Player
         [SerializeField] private float chargingMoveFactor = 0.2f;
         /// <summary>Rapidité de l'orientation vers la direction du stick</summary>
         [SerializeField] private float turnSpeed = 20f;
+        [Tooltip("Le dash vise le point où il croisera le palet (vitesses du palet et du dash). Décoché = ancienne visée : position du palet 0.08 s plus tard")]
+        [SerializeField] private bool predictDashIntercept = true;
 
         [Header("Cooldowns")]
         /// <summary>Temps minimum entre deux dashs</summary>
@@ -86,6 +90,7 @@ namespace Assets.Scripts.Player
         private Coroutine _dashCoroutine;
         private TuningBinding[] _tuning;
         private AimLineView _aimLine;
+        private PlayerItems _items;
 
         public PlayerState State => _state;
         public bool IsCharging => _chargeElapsedTime > tapThreshold;
@@ -94,8 +99,30 @@ namespace Assets.Scripts.Player
         /// <summary>Direction "avant" du joueur (le joueur regarde selon son axe X)</summary>
         public Vector3 Forward => transform.right;
         public Collider BodyCollider => _collider;
-        public float MoveSpeed => speed;
+        public Rigidbody Body => _rb;
+        /// <summary>Réglages du caddie que le joueur pousse (null sinon) : il conduit alors comme un caddie</summary>
+        public CartSettings CartDriving { get; set; }
+        private float _cartKickTime;
+        /// <summary>Part de la vitesse due au pivot du virage (pas de l'élan : on la retire au pas suivant)</summary>
+        private Vector3 _cartPivotVelocity;
+        /// <summary>Vitesse de déplacement actuelle (bonus d'objet compris)</summary>
+        public float MoveSpeed => speed * SpeedBoost * MoveFactor;
         public PlayerVisuals Visuals => visuals;
+        /// <summary>Objet tenu et effets en cours</summary>
+        public PlayerItems Items => _items;
+        /// <summary>Multiplicateur de vitesse de déplacement (objets). La charge n'en profite pas</summary>
+        public float SpeedBoost { get; set; } = 1f;
+        /// <summary>Multiplicateur de vitesse du dash et de la glissade (objets)</summary>
+        public float DashBoost { get; set; } = 1f;
+        /// <summary>Multiplicateur de vitesse de déplacement lié à ce que le joueur pousse (caddie), indépendant des effets</summary>
+        public float MoveFactor { get; set; } = 1f;
+        /// <summary>Enfermé (caddie) : ne bouge plus, ne tire plus ; marteler les boutons écourte la prison</summary>
+        public bool IsTrapped { get; private set; }
+        private float _trapUntil;
+        private float _trapMash;
+
+        /// <summary>Multiplicateur de puissance des tirs : tap, charge, straff (objets). Pris en compte par l'aperçu et la visée des bots</summary>
+        public float ShootBoost { get; set; } = 1f;
         public bool ShootZoneHasPuck => shootTrigger.HasPuck;
         public bool DashZoneHasPuck => dashTrigger.HasPuck;
         public bool StopZoneHasPuck => stopTrigger.HasPuck;
@@ -116,6 +143,10 @@ namespace Assets.Scripts.Player
             // Affichage de la trajectoire visée (lissage, couleurs) : ajouté s'il n'est pas déjà sur le prefab
             _aimLine = swerveTraj.GetComponent<AimLineView>();
             if (_aimLine == null) _aimLine = swerveTraj.gameObject.AddComponent<AimLineView>();
+
+            // Emplacement d'objet (bouton X) : ajouté s'il n'est pas déjà sur le prefab
+            _items = GetComponent<PlayerItems>();
+            if (_items == null) _items = gameObject.AddComponent<PlayerItems>();
         }
 
         void OnEnable()
@@ -174,10 +205,227 @@ namespace Assets.Scripts.Player
             _aimLine.SetColor(teamColor);
         }
 
-        /// <summary>Replace le joueur pour une mise en jeu et annule toute action en cours</summary>
+        /// <summary>Replace le joueur pour une mise en jeu et annule toute action en cours (éjection comprise)</summary>
         public void PlaceForKickoff(Vector3 position, Vector3 facing)
         {
             StopAllCoroutines();
+            EndEjection();
+            IsTrapped = false;
+            ResetAt(position, facing);
+        }
+
+        #region Prison (caddie)
+        /// <summary>Met le joueur à cette position (dans le caddie qui l'enferme)</summary>
+        public void PlaceInside(Vector3 position)
+        {
+            _rb.linearVelocity = Vector3.zero;
+            _rb.position = position;
+            transform.position = position;
+        }
+
+        /// <summary>Enfermé pendant <paramref name="duration"/> s : ne bouge plus, ne tire plus. Chaque bouton pressé retire <paramref name="mashReduce"/> s</summary>
+        public void Imprison(float duration, float mashReduce)
+        {
+            if (IsTrapped || IsEjected) return;
+            StopAllCoroutines();
+            _dashCoroutine = null;
+            _straffCoroutine = null;
+            _dashPuckHit = false;
+            _wantsToCharge = false;
+            _wantsToDash = false;
+            _chargeElapsedTime = 0;
+            shootTrigger.ResetCollider();
+            _aimLine.HideImmediate();
+            visuals.SetDefault();
+            visuals.ResetScale();
+
+            _state = PlayerState.KO;
+            IsTrapped = true;
+            _trapUntil = Time.time + duration;
+            _trapMash = mashReduce;
+            StartCoroutine(TrapCoroutine());
+        }
+
+        private IEnumerator TrapCoroutine()
+        {
+            Quaternion rotation = transform.rotation;
+            while (Time.time < _trapUntil)
+            {
+                _rb.linearVelocity = Vector3.zero;
+                // Il se débat dans la cage
+                transform.rotation = rotation * Quaternion.Euler(0f, Mathf.Sin(Time.time * 25f) * 12f, 0f);
+                yield return null;
+            }
+            transform.rotation = rotation;
+            IsTrapped = false;
+            _state = PlayerState.Default;
+        }
+
+        /// <summary>Le prisonnier martèle les boutons : il sort plus vite</summary>
+        private bool Mash()
+        {
+            if (!IsTrapped) return false;
+            _trapUntil -= _trapMash;
+            return true;
+        }
+        #endregion
+
+        #region Éjection (lance-conserve)
+        private readonly List<(Renderer renderer, bool enabled)> _hiddenRenderers = new();
+        private float _ejectionImmuneUntil;
+
+        private Renderer BodyRenderer => visuals != null ? visuals.GetComponent<Renderer>() : GetComponent<Renderer>();
+
+        /// <summary>Éjecté par un objet : projeté, puis hors du jeu jusqu'à sa réapparition</summary>
+        public bool IsEjected { get; private set; }
+        /// <summary>Peut être touché par une conserve (pas déjà éjecté, pas juste réapparu)</summary>
+        public bool CanBeEjected => !IsEjected && Time.time >= _ejectionImmuneUntil;
+
+        /// <summary>
+        /// Projette le joueur (KO, il tourne sur lui-même), puis soit il sort du jeu et réapparaît à
+        /// <paramref name="respawnAt"/> après <paramref name="outTime"/>, soit il reste KO sur place pendant <paramref name="outTime"/>.
+        /// Une mise en jeu (PlaceForKickoff) l'annule.
+        /// </summary>
+        public void Eject(Vector3 direction, float knockbackSpeed, float knockbackTime, float outTime, bool removeFromPlay, float immunity,
+            Func<(Vector3 position, Vector3 facing)> respawnAt, float flightHeight = 0f)
+        {
+            if (!CanBeEjected) return;
+            StopAllCoroutines();
+            _dashCoroutine = null;
+            _straffCoroutine = null;
+            _dashPuckHit = false;
+            _wantsToCharge = false;
+            _wantsToDash = false;
+            _chargeElapsedTime = 0;
+            shootTrigger.ResetCollider();
+            _aimLine.HideImmediate();
+            visuals.SetDefault();
+            visuals.ResetScale();
+            _rb.angularDamping = 15;
+
+            _state = PlayerState.KO;
+            IsTrapped = false;
+            IsEjected = true;
+            direction.y = 0f;
+            direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : -Forward;
+            GameEvents.RaisePlayerKnockedOut(this);
+            GameEvents.RaisePlayerEjected(this, removeFromPlay);
+            StartCoroutine(EjectionCoroutine(direction, knockbackSpeed, knockbackTime, outTime, removeFromPlay, immunity, respawnAt, flightHeight));
+        }
+
+        private IEnumerator EjectionCoroutine(Vector3 direction, float knockbackSpeed, float knockbackTime, float outTime, bool removeFromPlay, float immunity,
+            Func<(Vector3 position, Vector3 facing)> respawnAt, float flightHeight)
+        {
+            Quaternion startRotation = transform.rotation;
+            float groundY = transform.position.y;
+            float duration = Mathf.Max(0.01f, knockbackTime);
+
+            if (removeFromPlay && flightHeight > 0f)
+            {
+                // Envol hors du terrain : en cloche, il fait des saltos, rien ne l'arrête (collision coupée)
+                _collider.enabled = false;
+                _rb.isKinematic = true;
+                Vector3 side = Vector3.Cross(Vector3.up, direction);
+                Vector3 from = transform.position;
+                for (float t = 0f; t < duration; t += Time.deltaTime)
+                {
+                    float u = t / duration;
+                    // Part vite puis ralentit à l'horizontale, monte puis redescend un peu
+                    Vector3 position = from + direction * (knockbackSpeed * duration * (1f - (1f - u) * (1f - u)) * 0.6f);
+                    position.y = from.y + flightHeight * Mathf.Sin(u * Mathf.PI * 0.8f);
+                    transform.position = position;
+                    transform.rotation = Quaternion.AngleAxis(-900f * t, side) * Quaternion.AngleAxis(720f * t, Vector3.up) * startRotation;
+                    yield return null;
+                }
+            }
+            else
+            {
+                // KO visible dès l'impact (même couleur que le KO par le palet), pendant qu'il est projeté
+                var koBody = BodyRenderer;
+                if (koBody != null) koBody.material.color = Color.blue;
+                // Projeté vers l'arrière en tournant, de moins en moins vite
+                for (float t = 0f; t < duration; t += Time.deltaTime)
+                {
+                    float k = 1f - t / duration;
+                    _rb.linearVelocity = direction * (knockbackSpeed * k);
+                    transform.rotation = startRotation * Quaternion.Euler(0f, 1080f * t, 0f);
+                    yield return null;
+                }
+                _rb.linearVelocity = Vector3.zero;
+                transform.rotation = startRotation;
+            }
+
+            if (!removeFromPlay)
+            {
+                // KO sur place, bien visible : couleur de KO et tours sur lui-même, comme un KO par le palet
+                float koStart = Time.time;
+                yield return StartCoroutine(visuals.KOCoroutine(null));
+                float left = outTime - (Time.time - koStart);
+                if (left > 0f) yield return new WaitForSeconds(left);
+                visuals.SetDefault();
+                IsEjected = false;
+                _state = PlayerState.Default;
+                yield break;
+            }
+
+            // Hors du jeu : disparaît dans un nuage, traversé par le palet
+            GameEvents.RaisePlayerVanished(this);
+            SetPresent(false);
+            yield return new WaitForSeconds(outTime);
+
+            var (position2, facing) = respawnAt != null ? respawnAt() : (transform.position, Forward);
+            // L'envol l'a emmené en l'air : il revient au sol
+            position2.y = groundY;
+            SetPresent(true);
+            _rb.isKinematic = false;
+            transform.rotation = startRotation;
+            IsEjected = false;
+            ResetAt(position2, facing);
+            _ejectionImmuneUntil = Time.time + immunity;
+            GameEvents.RaisePlayerRespawned(this);
+
+            // Clignote pendant l'invulnérabilité
+            var body = BodyRenderer;
+            for (float t = 0f; t < immunity && body != null; t += 0.1f)
+            {
+                body.enabled = !body.enabled;
+                yield return new WaitForSeconds(0.1f);
+            }
+            if (body != null) body.enabled = true;
+        }
+
+        /// <summary>Cache le joueur et coupe sa collision (hors du jeu), ou le remet</summary>
+        private void SetPresent(bool present)
+        {
+            if (!present)
+            {
+                _hiddenRenderers.Clear();
+                foreach (var r in GetComponentsInChildren<Renderer>()) _hiddenRenderers.Add((r, r.enabled));
+                foreach (var (r, _) in _hiddenRenderers) r.enabled = false;
+                _collider.enabled = false;
+                if (!_rb.isKinematic) _rb.linearVelocity = Vector3.zero;
+                return;
+            }
+            foreach (var (r, wasEnabled) in _hiddenRenderers)
+                if (r != null) r.enabled = wasEnabled;
+            _hiddenRenderers.Clear();
+            _collider.enabled = true;
+            var body = BodyRenderer;
+            if (body != null) body.enabled = true;
+        }
+
+        private void EndEjection()
+        {
+            if (_rb.isKinematic) _rb.isKinematic = false;
+            if (_hiddenRenderers.Count > 0 || !_collider.enabled) SetPresent(true);
+            var body = BodyRenderer;
+            if (body != null) body.enabled = true;
+            IsEjected = false;
+        }
+        #endregion
+
+        private void ResetAt(Vector3 position, Vector3 facing)
+        {
             _dashCoroutine = null;
             _straffCoroutine = null;
             _dashPuckHit = false;
@@ -249,6 +497,10 @@ namespace Assets.Scripts.Player
 
         void FixedUpdate()
         {
+            // L'orientation est pilotée par le code : une rotation reçue d'un choc ne doit pas persister (toupie)
+            if (!_rb.isKinematic) _rb.angularVelocity = Vector3.zero;
+            if (CartDriving == null || _state != PlayerState.Default) _cartPivotVelocity = Vector3.zero;
+
             switch (_state)
             {
                 case PlayerState.Charging:
@@ -290,6 +542,7 @@ namespace Assets.Scripts.Player
 
             if (stopTrigger.HasPuck)
             {
+                if (stopTrigger.Puck.IsUltra) return; // un tir ultra ne s'arrête pas
                 if (!stopTrigger.Puck.CanBeStopBy(_collider)) return;
                 stopTrigger.Puck.SetState(PuckState.Stopped);
             }
@@ -332,7 +585,7 @@ namespace Assets.Scripts.Player
 
         private void HandlePuckCollision()
         {
-            if (stopTrigger.HasPuck)
+            if (stopTrigger.HasPuck && !stopTrigger.Puck.IsUltra)
             {
                 if (stopTrigger.Puck.CanEject && stopTrigger.Puck.LastStriker != _collider) KnockOut();
                 stopTrigger.Puck.PinchPuck(_collider);
@@ -341,8 +594,14 @@ namespace Assets.Scripts.Player
 
         private void ApplyMovement()
         {
+            if (CartDriving != null && _state == PlayerState.Default)
+            {
+                ApplyCartDriving(CartDriving);
+                return;
+            }
+
             Vector3 moveDir = new Vector3(_moveInput.x, 0, _moveInput.y);
-            float currentSpeed = speed;
+            float currentSpeed = speed * SpeedBoost * MoveFactor;
             if (_state == PlayerState.Charging)
             {
                 if (stopTrigger.HasPuck)
@@ -359,6 +618,61 @@ namespace Assets.Scripts.Player
 
             if (moveDir != Vector3.zero)
                 transform.right = Vector3.Slerp(transform.right, moveDir, Time.deltaTime * turnSpeed);
+        }
+
+        /// <summary>
+        /// En poussant un caddie : on tourne lentement (vitesse de virage limitée), on avance dans l'axe du caddie avec de l'élan
+        /// (accélération par poussées de pied, glisse quand on lâche le stick), et le côté dérape un peu en virage.
+        /// </summary>
+        private void ApplyCartDriving(CartSettings cart)
+        {
+            float dt = Time.fixedDeltaTime;
+            Vector3 input = new Vector3(_moveInput.x, 0f, _moveInput.y);
+            Vector3 facing = Forward;
+            facing.y = 0f;
+            facing = facing.sqrMagnitude > 0.0001f ? facing.normalized : Vector3.right;
+
+            // Vitesse propre (sans le pivot du pas précédent)
+            Vector3 velocity = _rb.linearVelocity - _cartPivotVelocity;
+            velocity.y = 0f;
+            _cartPivotVelocity = Vector3.zero;
+
+            if (input.sqrMagnitude > 0.01f)
+            {
+                Vector3 turned = Vector3.RotateTowards(facing, input.normalized, cart.turnRate * Mathf.Deg2Rad * dt, 0f);
+                // Il pilote le caddie : on tourne autour d'un point devant soi, le joueur passe derrière son caddie
+                if (cart.pivotDistance > 0f)
+                    _cartPivotVelocity = (facing - turned) * (cart.pivotDistance / dt);
+                // L'élan suit le virage (un caddie roule dans l'axe de ses roues), sauf un peu qui dérape
+                velocity = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(facing, turned), 1f - cart.driftInTurns) * velocity;
+                facing = turned;
+                transform.right = facing;
+            }
+
+            float forwardSpeed = Vector3.Dot(velocity, facing);
+            Vector3 lateral = velocity - facing * forwardSpeed;
+
+            // On pousse dans l'axe : la part du stick qui va vers l'avant
+            float push = Mathf.Clamp01(Vector3.Dot(input, facing));
+            float target = speed * SpeedBoost * MoveFactor * push;
+            if (Vector3.Dot(input, facing) < -0.3f)
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0f, cart.braking * dt);
+            else if (target > forwardSpeed)
+            {
+                // Poussées de pied : l'accélération arrive par à-coups réguliers
+                _cartKickTime += dt;
+                float phase = _cartKickTime / Mathf.Max(0.05f, cart.kickPeriod);
+                float kick = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(phase * Mathf.PI * 2f)), 3f);
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, target, cart.acceleration * (0.35f + 2f * kick) * dt);
+            }
+            else forwardSpeed = Mathf.MoveTowards(forwardSpeed, target, cart.deceleration * dt);
+
+            // Mur juste devant le caddie : on ne peut pas avancer plus
+            if (forwardSpeed > 0f && Assets.Scripts.Items.CartObject.WallDistance(_rb.position, facing, 0.75f + cart.length * 0.5f + 0.1f) >= 0f)
+                forwardSpeed = 0f;
+
+            lateral = Vector3.MoveTowards(lateral, Vector3.zero, cart.lateralGrip * dt);
+            _rb.linearVelocity = facing * forwardSpeed + lateral + _cartPivotVelocity;
         }
 
         private void ApplyStraffMovement()
@@ -383,7 +697,7 @@ namespace Assets.Scripts.Player
 
             if (_glideElapsedTime <= 0)
             {
-                _glideCurrentSpeed = glideSpeed;
+                _glideCurrentSpeed = glideSpeed * DashBoost;
 
             }
             else
@@ -400,7 +714,8 @@ namespace Assets.Scripts.Player
 
         private void HandleDashMovement()
         {
-            if (stopTrigger.HasPuck && shootTrigger.Puck.State == PuckState.Stopped)
+            // Chaque zone a sa propre référence au palet (elles ne le voient pas toujours à la même frame) : lire celle qui le détecte
+            if (stopTrigger.HasPuck && stopTrigger.Puck.State == PuckState.Stopped)
             {
                 stopTrigger.Puck.PinchPuck(_collider);
                 return;
@@ -408,7 +723,7 @@ namespace Assets.Scripts.Player
             if (_dashPuckHit) return;
             if (dashShootTrigger.HasPuck)
             {
-                var computedDashTime = ComputeDashTime(dashTime, dashTrigger.Puck);
+                var computedDashTime = ComputeDashTime(dashTime, dashShootTrigger.Puck);
                 var dashRatio = computedDashTime / dashTime;
                 var minDashPower = dashPower / 3f;
                 var computedDashPower = dashShootTrigger.Puck.State == PuckState.Stopped ? minDashPower : Math.Max(minDashPower, dashPower * dashRatio);
@@ -420,6 +735,8 @@ namespace Assets.Scripts.Player
 
         public void KnockOut()
         {
+            // Déjà éjecté (hors du jeu ou projeté) : le palet ne le remet pas KO
+            if (IsEjected) return;
             visuals.SetDefault();
             visuals.ResetScale();
             _rb.linearVelocity = Vector3.zero;
@@ -449,7 +766,11 @@ namespace Assets.Scripts.Player
         #region Commandes (humains et bots)
         public void SetMoveInput(Vector2 move) => _moveInput = Vector2.ClampMagnitude(move, 1f);
 
-        public void PressShoot() => _wantsToCharge = true;
+        public void PressShoot()
+        {
+            if (Mash()) return;
+            _wantsToCharge = true;
+        }
 
         public void ReleaseShoot()
         {
@@ -464,6 +785,7 @@ namespace Assets.Scripts.Player
 
         public void PressDash()
         {
+            if (Mash()) return;
             if ((_state == PlayerState.Default || _state == PlayerState.Charging) && Time.time >= _nextDashTime)
             {
                 _nextDashTime = Time.time + dashCooldown;
@@ -499,7 +821,7 @@ namespace Assets.Scripts.Player
             }
             else if (straffTrigger.HasPuck)
             {
-                spinDir = straffTrigger.Puck.ExecuteShoot(_collider, shootMinPower, 0f);
+                spinDir = straffTrigger.Puck.ExecuteShoot(_collider, shootMinPower * ShootBoost, 0f);
                 _state = PlayerState.Straff;
             }
 
@@ -515,6 +837,43 @@ namespace Assets.Scripts.Player
             return new Vector3(dashDir.x, 0, dashDir.z);
         }
 
+        private static readonly List<Vector3> PredictedPuck = new();
+        private static int _puckWallMask = -1;
+
+        /// <summary>
+        /// Direction du dash vers le point de rencontre avec le palet : premier instant où le joueur, lancé à
+        /// <paramref name="dashVelocity"/>, peut être là où sera le palet. La trajectoire du palet est simulée comme
+        /// sa physique (un tir part très vite puis freine fort, et courbe), rebonds sur les murs compris.
+        /// Palet hors d'atteinte : vise sa position à la fin du dash.
+        /// </summary>
+        private Vector3 ComputeDashInterceptDirection(PuckController puck, float dashVelocity, float maxTime)
+        {
+            if (_puckWallMask < 0)
+            {
+                // Ce que le palet percute vraiment (pas les barrières des joueurs), sans les joueurs qui bougent
+                int puckLayer = puck.gameObject.layer;
+                _puckWallMask = 0;
+                for (int layer = 0; layer < 32; layer++)
+                    if (!Physics.GetIgnoreLayerCollision(puckLayer, layer) && layer != gameObject.layer && layer != puckLayer) _puckWallMask |= 1 << layer;
+            }
+
+            Vector3 me = transform.position;
+            me.y = 0f;
+            puck.PredictTrajectory(maxTime, PredictedPuck, _puckWallMask);
+            Vector3 target = puck.transform.position;
+            float dt = Time.fixedDeltaTime;
+            for (int i = 0; i < PredictedPuck.Count; i++)
+            {
+                target = PredictedPuck[i];
+                Vector3 flat = new Vector3(target.x, 0f, target.z);
+                if (Vector3.Distance(me, flat) <= dashVelocity * (i + 1) * dt) break;
+            }
+
+            Vector3 dir = target - transform.position;
+            dir.y = 0f;
+            return dir.sqrMagnitude > 0.0001f ? dir.normalized : transform.right;
+        }
+
         private float ComputeDashTime(float dashMaxTime, PuckController puck)
         {
             float dist = Vector3.Distance(transform.position, puck.transform.position);
@@ -524,13 +883,14 @@ namespace Assets.Scripts.Player
         private float ComputeChargePower()
         {
             float duration = Time.time - _chargeStartTime;
-            return duration < tapThreshold
+            float power = duration < tapThreshold
                 ? shootMinPower
                 : Mathf.Lerp(shootMinPower, shootMaxPower, duration / maxChargeTime);
+            return power * ShootBoost;
         }
 
         /// <summary>Puissance qu'aurait un tir relâché maintenant (utilisé par les bots pour simuler)</summary>
-        public float CurrentShootPower => _state == PlayerState.Charging ? ComputeChargePower() : shootMinPower;
+        public float CurrentShootPower => _state == PlayerState.Charging ? ComputeChargePower() : shootMinPower * ShootBoost;
 
         private IEnumerator DashCoroutine()
         {
@@ -543,15 +903,15 @@ namespace Assets.Scripts.Player
                 yield break;
             }
 
-            Vector3 dashDir = dashTrigger.HasPuck
-                ? ComputeDashDirection(dashTrigger.Puck)
-                : transform.right;
-
             var computedDashTime = dashTrigger.HasPuck
                   ? ComputeDashTime(dashTime, dashTrigger.Puck)
                   : dashTime;
 
             var dashRatio = computedDashTime / dashTime;
+
+            Vector3 dashDir = !dashTrigger.HasPuck ? transform.right
+                : predictDashIntercept ? ComputeDashInterceptDirection(dashTrigger.Puck, dashSpeed * DashBoost * dashRatio, computedDashTime)
+                : ComputeDashDirection(dashTrigger.Puck);
 
             _rb.angularDamping = 0;
             transform.right = dashDir;
@@ -559,7 +919,7 @@ namespace Assets.Scripts.Player
 
             _rb.angularVelocity = Vector3.zero;
 
-            _rb.linearVelocity = dashDir * dashSpeed * dashRatio;
+            _rb.linearVelocity = dashDir * dashSpeed * DashBoost * dashRatio;
 
             GameEvents.RaisePlayerDashed(this);
 

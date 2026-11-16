@@ -90,6 +90,7 @@ namespace Assets.Scripts.EditorTools
             }
 
             CreateDefaultFxLibrary();
+            EnsureItemFx();
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[Raccoon Strikers] Assets par défaut prêts dans {DataRoot}");
@@ -437,6 +438,30 @@ namespace Assets.Scripts.EditorTools
             SetLoop(library, FxLoop.PlayerGliding, "Environment/Smoke/White/SmokeWhiteTrail");
 
             AssetDatabase.CreateAsset(library, FxLibraryPath);
+        }
+
+        /// <summary>Remplit les emplacements FX des objets s'ils sont vides (bibliothèque déjà créée : ne touche pas aux autres)</summary>
+        public static void EnsureItemFx()
+        {
+            var library = AssetDatabase.LoadAssetAtPath<FxLibrary>(FxLibraryPath);
+            if (library == null) return;
+            library.EnsureAllSlots();
+            void Fill(FxEvent fxEvent, bool align, params string[] paths)
+            {
+                var slot = library.Get(fxEvent);
+                if (slot.prefabs.Count > 0) return;
+                slot.alignToDirection = align;
+                SetEvent(library, fxEvent, paths);
+            }
+            Fill(FxEvent.ItemExplosion, false, "Combat/Explosions/GrenadeExplosion/GrenadeExplosionFire", "Combat/Explosions (Misc)/FlashExplosionRadial", "Combat/Explosions (Text)/KaPow");
+            Fill(FxEvent.PlayerEjected, false, "Combat/Brawling/Toon/Radial/ToonRadialPunchHeavy", "Combat/Explosions (Text)/Smack");
+            Fill(FxEvent.PlayerVanish, false, "Environment/Smoke/White/SmokeBurstWhiteSoft", "Combat/Explosions (Text)/Poof");
+            Fill(FxEvent.PlayerRespawn, false, "Combat/Explosions (Misc)/RespawnExplosion");
+            Fill(FxEvent.CanWallHit, false, "Combat/Explosions (Misc)/HitDustExplosion");
+            Fill(FxEvent.DecoyPoof, false, "Environment/Smoke/White/SmokeBurstWhiteSoft", "Combat/Explosions (Text)/Poof");
+            Fill(FxEvent.ItemBounce, false, "Combat/Explosions (Misc)/HitDustExplosion");
+            EditorUtility.SetDirty(library);
+            AssetDatabase.SaveAssets();
         }
 
         private static void SetEvent(FxLibrary library, FxEvent fxEvent, params string[] prefabPaths)

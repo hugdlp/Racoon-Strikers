@@ -1,0 +1,132 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22727948ba4be3b439ec9de8546c6cb7, type: 3}
+  m_Name: Objets
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Items.ItemsConfig
+  itemsEnabled: 1
+  gaugeFillTime: 5
+  calmBeforeSpawn: 2.5
+  minTimeBetweenSpawns: 4.5
+  maxItemsPerTeam: 1
+  spawnMinDistance: 0.8
+  spawnMaxDistance: 3.5
+  minDistanceToPuck: 2
+  catchUpBonus: 1
+  pickupRadius: 0.5
+  visualScale: 1
+  ringRadius: 0.42
+  energyDrink:
+    draw:
+      enabled: 1
+      weight: 1
+      strong: 0
+    duration: 6
+    speedMultiplier: 1.5
+    dashMultiplier: 1.2
+    fadeOutDuration: 1.2
+    color: {r: 0.45, g: 1, b: 0.25, a: 1}
+  chocolate:
+    draw:
+      enabled: 1
+      weight: 0.4
+      strong: 0
+    duration: 5
+    shootMultiplier: 1.5
+    speedMultiplier: 0.75
+    dashMultiplier: 0.75
+    fadeOutDuration: 1.2
+    color: {r: 0.55, g: 0.32, b: 0.15, a: 1}
+    wrapperColor: {r: 0.95, g: 0.75, b: 0.2, a: 1}
+  canThrower:
+    draw:
+      enabled: 1
+      weight: 1
+      strong: 1
+    speed: 16
+    range: 60
+    hitRadius: 0.55
+    projectileScale: 1.6
+    knockbackSpeed: 10
+    knockbackTime: 0.8
+    flightHeight: 2.5
+    removeFromPlay: 1
+    outTime: 1.6
+    respawnImmunity: 1
+    color: {r: 0.72, g: 0.74, b: 0.78, a: 1}
+    labelColor: {r: 0.9, g: 0.25, b: 0.2, a: 1}
+  firecracker:
+    draw:
+      enabled: 1
+      weight: 0.4
+      strong: 1
+    range: 7
+    flightTime: 0.55
+    arcHeight: 1.2
+    bounceCount: 2
+    bounceHeight: 0.18
+    bounceDistance: 0.35
+    bounceTime: 0.16
+    fuseTime: 0.4
+    radius: 1.5
+    koTime: 1.5
+    knockbackSpeed: 8
+    knockbackTime: 0.3
+    puckBlastSpeed: 20
+    color: {r: 0.85, g: 0.14, b: 0.1, a: 1}
+    accentColor: {r: 1, g: 0.78, b: 0.15, a: 1}
+  decoy:
+    draw:
+      enabled: 1
+      weight: 0.6
+      strong: 0
+    hitsToBreak: 3
+    spawnDistance: 0.6
+    launchSpeedFactor: 1
+    maxLifetime: 20
+    color: {r: 0.6, g: 0.35, b: 0.95, a: 1}
+  cart:
+    draw:
+      enabled: 1
+      weight: 0.6
+      strong: 1
+    pushSpeedFactor: 0.95
+    maxPushTime: 5
+    placedLifetime: 8
+    launchReach: 1.6
+    launchSpeed: 10
+    launchRange: 12
+    trapTime: 2
+    mashReduce: 0.12
+    turnRate: 280
+    pivotDistance: 0.75
+    acceleration: 9
+    deceleration: 4
+    braking: 9
+    kickPeriod: 0.45
+    lateralGrip: 5
+    driftInTurns: 0.3
+    puckImpulse: 0.25
+    maxRollSpeed: 6
+    spinFactor: 120
+    rollDeceleration: 4
+    wallBounce: 0.45
+    playerPush: 0.6
+    puckSlowFactor: 0.8
+    ultraPuckSlowFactor: 0.7
+    ejectDistance: 5
+    ejectHeight: 1.6
+    ejectTime: 0.6
+    width: 0.6
+    length: 0.9
+    height: 0.55
+    color: {r: 0.75, g: 0.78, b: 0.82, a: 1}
+    handleColor: {r: 0.9, g: 0.2, b: 0.25, a: 1}

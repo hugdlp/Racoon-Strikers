@@ -51,9 +51,10 @@ namespace Assets.Scripts.PlayerZones
 
         protected override void OnTriggerExit(Collider other)
         {
-            if (other.CompareTag("Puck") && _puckController != null)
+            // Le palet qui sort (il peut y en avoir deux : palet en carton)
+            if (other.CompareTag("Puck") && other.TryGetComponent<Assets.Scripts.Puck.PuckController>(out var puck))
             {
-                _puckController.Reset();
+                puck.Reset();
             }
             base.OnTriggerExit(other);
         }

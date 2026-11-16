@@ -266,8 +266,8 @@ namespace Assets.Scripts.CameraRig
                 playerCount++;
             }
 
-            bool hasPuck = PuckController.All.Count > 0;
-            var puck = hasPuck ? PuckController.All[0] : null;
+            var puck = PuckController.Main;
+            bool hasPuck = puck != null;
             Vector3 puckPos = hasPuck ? puck.transform.position : Vector3.zero;
             if (hasPuck)
             {

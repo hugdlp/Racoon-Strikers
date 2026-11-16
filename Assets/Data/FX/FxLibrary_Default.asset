@@ -75,6 +75,53 @@ MonoBehaviour:
     scale: 1
     alignToDirection: 0
     lifetime: 0
+  - fxEvent: 10
+    prefabs:
+    - {fileID: 180702, guid: a7c694f0877ea874fa57e033221095c3, type: 3}
+    - {fileID: 1890581295539120, guid: 0e1c7fb597c927a41893518fb7dc7472, type: 3}
+    - {fileID: 189656, guid: 30a1ca85182ce3e439e8d6cb843ab9ad, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 11
+    prefabs:
+    - {fileID: 1124898784416722, guid: 6377e187860b13b4babfae5e6fc31697, type: 3}
+    - {fileID: 1399272208883120, guid: e624e1dfeaae3814a9bd36f515a6f79b, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 12
+    prefabs:
+    - {fileID: 1678477063493488, guid: 7e5f12ae14890794591cb6e704b39abe, type: 3}
+    - {fileID: 1046733363732004, guid: d7a1380441a57044eba390476d4eff72, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 13
+    prefabs:
+    - {fileID: 1250201152801508, guid: dd46de4320f3d1b4087b5f9c0a24ab36, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 14
+    prefabs:
+    - {fileID: 2837609728858217907, guid: 30538aa757d5768459b127b9b70d4362, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 15
+    prefabs:
+    - {fileID: 1678477063493488, guid: 7e5f12ae14890794591cb6e704b39abe, type: 3}
+    - {fileID: 1046733363732004, guid: d7a1380441a57044eba390476d4eff72, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
+  - fxEvent: 16
+    prefabs:
+    - {fileID: 2837609728858217907, guid: 30538aa757d5768459b127b9b70d4362, type: 3}
+    scale: 1
+    alignToDirection: 0
+    lifetime: 0
   loops:
   - loop: 0
     prefab: {fileID: 130620, guid: 1bff3d95f687092458215d6af5ecc998, type: 3}

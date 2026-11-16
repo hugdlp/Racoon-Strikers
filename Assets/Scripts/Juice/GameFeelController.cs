@@ -9,6 +9,8 @@ using Assets.Scripts.Player;
 using Assets.Scripts.Puck;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Assets.Scripts.Juice
 {
@@ -85,6 +87,28 @@ namespace Assets.Scripts.Juice
         [Header("Fin de match")]
         [SerializeField] private ImpactFeel matchEnd = new(0f, 0.3f);
 
+        [Header("Tir ultra")]
+        [Tooltip("Palet relancé à pleine vitesse : gel marqué, image en noir et blanc comme dans un anime")]
+        [SerializeField] private ImpactFeel ultraShot = new(0.28f, 0.9f);
+        [Tooltip("Un tir ultra éjecte un joueur")]
+        [SerializeField] private ImpactFeel ultraHit = new(0.15f, 0.7f);
+        [Tooltip("Contraste de l'image noir et blanc")]
+        [Range(0, 100)] [SerializeField] private float mangaContrast = 70f;
+
+        [Header("Objets")]
+        [Tooltip("Lancer d'une conserve")]
+        [SerializeField] private ImpactFeel canThrow = new(0f, 0.12f);
+        [Tooltip("Conserve qui s'écrase sur un mur")]
+        [SerializeField] private ImpactFeel canWallHit = new(0f, 0.18f);
+        [Tooltip("Conserve qui touche un joueur (s'ajoute au KO)")]
+        [SerializeField] private ImpactFeel canPlayerHit = new(0.05f, 0.45f);
+        [Tooltip("Caddie lancé qui enferme un joueur")]
+        [SerializeField] private ImpactFeel cartTrap = new(0.05f, 0.4f);
+        [Tooltip("Pétard : gel juste avant l'explosion (mèche finie)")]
+        [SerializeField] private ImpactFeel firecrackerBeforeExplosion = new(0.09f, 0f);
+        [Tooltip("Pétard : explosion")]
+        [SerializeField] private ImpactFeel firecrackerExplosion = new(0f, 0.85f);
+
         private float _hitstopUntil;
         private float _slowMotionUntil;
         private float _slowMotionScale = 1f;
@@ -113,6 +137,19 @@ namespace Assets.Scripts.Juice
             GameEvents.PlayerKnockedOut += OnPlayerKnockedOut;
             GameEvents.GoalScored += OnGoalScored;
             GameEvents.MatchEnded += OnMatchEnded;
+            GameEvents.ItemUsed += OnItemUsed;
+            GameEvents.ItemWallHit += OnItemWallHit;
+            GameEvents.ItemHit += OnItemHit;
+            GameEvents.ItemExploding += OnItemExploding;
+            GameEvents.ItemExploded += OnItemExploded;
+            GameEvents.PlayerEjected += OnPlayerEjected;
+            GameEvents.PlayerVanished += OnPlayerVanished;
+            GameEvents.PlayerRespawned += OnPlayerRespawned;
+            GameEvents.DecoyVanished += OnDecoyVanished;
+            GameEvents.ItemBounced += OnItemBounced;
+            GameEvents.UltraShot += OnUltraShot;
+            GameEvents.ItemDespawned += OnItemDespawned;
+            GameEvents.UltraHit += OnUltraHit;
         }
 
         void OnDisable()
@@ -123,6 +160,20 @@ namespace Assets.Scripts.Juice
             GameEvents.PlayerKnockedOut -= OnPlayerKnockedOut;
             GameEvents.GoalScored -= OnGoalScored;
             GameEvents.MatchEnded -= OnMatchEnded;
+            GameEvents.ItemUsed -= OnItemUsed;
+            GameEvents.ItemWallHit -= OnItemWallHit;
+            GameEvents.ItemHit -= OnItemHit;
+            GameEvents.ItemExploding -= OnItemExploding;
+            GameEvents.ItemExploded -= OnItemExploded;
+            GameEvents.PlayerEjected -= OnPlayerEjected;
+            GameEvents.PlayerVanished -= OnPlayerVanished;
+            GameEvents.PlayerRespawned -= OnPlayerRespawned;
+            GameEvents.DecoyVanished -= OnDecoyVanished;
+            GameEvents.ItemBounced -= OnItemBounced;
+            GameEvents.UltraShot -= OnUltraShot;
+            GameEvents.ItemDespawned -= OnItemDespawned;
+            GameEvents.UltraHit -= OnUltraHit;
+            if (_mangaVolume != null) _mangaVolume.weight = 0f;
 
             if (_ownsTimeScale) Time.timeScale = 1f;
             _ownsTimeScale = false;
@@ -133,7 +184,38 @@ namespace Assets.Scripts.Juice
         {
             UpdateTimeScale();
             UpdateLoops();
+            if (_mangaVolume != null) _mangaVolume.weight = Time.unscaledTime < _mangaUntil ? 1f : 0f;
         }
+
+        #region Noir et blanc (tir ultra)
+        private Volume _mangaVolume;
+        private float _mangaUntil;
+
+        /// <summary>Image en noir et blanc très contrastée pendant <paramref name="duration"/> secondes réelles</summary>
+        public void MangaFlash(float duration)
+        {
+            if (duration <= 0f) return;
+            if (_mangaVolume == null)
+            {
+                var go = new GameObject("Noir et blanc (tir ultra)");
+                go.transform.SetParent(transform, false);
+                _mangaVolume = go.AddComponent<Volume>();
+                _mangaVolume.isGlobal = true;
+                _mangaVolume.priority = 100f;
+                var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+                var color = profile.Add<ColorAdjustments>(true);
+                color.saturation.Override(-100f);
+                color.contrast.Override(mangaContrast);
+                _mangaVolume.sharedProfile = profile;
+                // Le post-traitement doit être actif sur la caméra pour que le volume s'applique
+                var cam = Camera.main;
+                var data = cam != null ? cam.GetComponent<UniversalAdditionalCameraData>() : null;
+                if (data != null) data.renderPostProcessing = true;
+            }
+            _mangaUntil = Mathf.Max(_mangaUntil, Time.unscaledTime + duration);
+            _mangaVolume.weight = 1f;
+        }
+        #endregion
 
         #region Réactions aux événements
         private void OnPuckHit(PuckHitInfo info)
@@ -210,6 +292,73 @@ namespace Assets.Scripts.Juice
             Play(matchEnd);
             Vector3 center = MatchController.Instance != null ? MatchController.Instance.KickoffPosition : Vector3.zero;
             PlayFx(FxEvent.MatchWin, center, Vector3.up);
+        }
+
+        // Objets : la boisson et le chocolat n'ont pas de juiciness (choix de l'utilisateur)
+        private void OnItemUsed(PlayerController player, Assets.Scripts.Items.ItemKind kind)
+        {
+            if (kind == Assets.Scripts.Items.ItemKind.CanThrower) Play(canThrow);
+        }
+
+        private void OnItemWallHit(Assets.Scripts.Items.ItemKind kind, Vector3 point)
+        {
+            if (kind != Assets.Scripts.Items.ItemKind.CanThrower) return;
+            Play(canWallHit);
+            PlayFx(FxEvent.CanWallHit, point, Vector3.up);
+        }
+
+        private void OnItemHit(PlayerController thrower, PlayerController target, Assets.Scripts.Items.ItemKind kind)
+        {
+            if (kind == Assets.Scripts.Items.ItemKind.CanThrower) Play(canPlayerHit);
+            else if (kind == Assets.Scripts.Items.ItemKind.Cart)
+            {
+                Play(cartTrap);
+                PlayFx(FxEvent.PlayerEjected, target.transform.position + Vector3.up * 0.4f, Vector3.up, 0.7f);
+            }
+        }
+
+        private void OnItemDespawned(Assets.Scripts.Items.ItemKind kind, Vector3 position) => PlayFx(FxEvent.DecoyPoof, position, Vector3.up);
+
+        private void OnItemExploding(Assets.Scripts.Items.ItemKind kind, Vector3 position) => Play(firecrackerBeforeExplosion);
+
+        private void OnItemExploded(Assets.Scripts.Items.ItemKind kind, Vector3 position, float radius)
+        {
+            // Caddie qui saute sous un tir ultra : explosion plus petite que celle du pétard
+            Play(firecrackerExplosion, kind == Assets.Scripts.Items.ItemKind.Firecracker ? 1f : 0.6f);
+            // Les effets sont faits pour un rayon d'environ 1.5
+            PlayFx(FxEvent.ItemExplosion, position, Vector3.up, Mathf.Max(0.3f, radius / 1.5f));
+        }
+
+        private void OnPlayerEjected(PlayerController player, bool leavesPlay)
+        {
+            Transform center = FxAnchor.Find(player, FxAnchorPoint.Center) ?? player.transform;
+            PlayFx(FxEvent.PlayerEjected, center.position, Vector3.up);
+        }
+
+        // Le joueur est déjà caché : l'effet reste à l'endroit où il disparaît
+        private void OnPlayerVanished(PlayerController player) => PlayFx(FxEvent.PlayerVanish, player.transform.position, Vector3.up);
+
+        private void OnDecoyVanished(Vector3 position) => PlayFx(FxEvent.DecoyPoof, position, Vector3.up);
+
+        private void OnUltraShot(PuckController puck, PlayerController shooter)
+        {
+            Play(ultraShot);
+            MangaFlash(ultraShot.hitstop + 0.06f);
+        }
+
+        private void OnUltraHit(PuckController puck, PlayerController victim)
+        {
+            Play(ultraHit);
+            MangaFlash(ultraHit.hitstop + 0.04f);
+        }
+
+        // Petits rebonds : petites particules, pas de shake. La hauteur minimale des FX les remonterait : on les garde au ras du sol
+        private void OnItemBounced(Assets.Scripts.Items.ItemKind kind, Vector3 position) => PlayFx(FxEvent.ItemBounce, position + Vector3.up * 0.05f, Vector3.up, 0.6f);
+
+        private void OnPlayerRespawned(PlayerController player)
+        {
+            Transform feet = FxAnchor.Find(player, FxAnchorPoint.Feet) ?? player.transform;
+            PlayFx(FxEvent.PlayerRespawn, feet.position, Vector3.up);
         }
         #endregion
 

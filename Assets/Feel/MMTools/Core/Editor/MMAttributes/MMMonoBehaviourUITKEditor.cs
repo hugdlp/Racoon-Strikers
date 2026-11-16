@@ -26,15 +26,15 @@ namespace MoreMountains.Tools
 			PropertiesList.Clear();
 		}
 	}
-	
+
 	[CanEditMultipleObjects]
-	[CustomEditor(typeof(MMMonoBehaviour), true)] 
+	[CustomEditor(typeof(MMMonoBehaviour), true)]
 	public class MMMonoBehaviourUITKEditor : Editor
 	{
 		public StyleSheet EditorStyleSheet;
-		
+
 		public bool DrawerInitialized;
-		public Dictionary<string, MMInspectorGroupData> GroupData ;
+		public Dictionary<string, MMInspectorGroupData> GroupData;
 		public List<SerializedProperty> PropertiesList;
 		private bool _requiresConstantRepaint;
 		private bool _requiresConstantRepaintOnlyWhenPlaying;
@@ -56,7 +56,7 @@ namespace MoreMountains.Tools
 				return _requiresConstantRepaint;
 			}
 		}
-		
+
 		protected virtual void Initialization()
 		{
 			if (DrawerInitialized && PropertiesList != null)
@@ -68,16 +68,16 @@ namespace MoreMountains.Tools
 			GroupData = new Dictionary<string, MMInspectorGroupData>();
 			PropertiesList = new List<SerializedProperty>();
 			_targetTypeName = target.GetType().Name;
-			
+
 			_targetMonoBehaviourGameObject = (MMMonoBehaviour)target;
 			if (_targetMonoBehaviourGameObject != null)
 			{
 				_targetMonoBehaviourIsNotNull = true;
 			}
-			
+
 			_requiresConstantRepaint = serializedObject.targetObject.GetType().GetCustomAttribute<MMRequiresConstantRepaintAttribute>() != null;
-			_requiresConstantRepaintOnlyWhenPlaying = serializedObject.targetObject.GetType().GetCustomAttribute<MMRequiresConstantRepaintOnlyWhenPlayingAttribute>() != null; 
-			
+			_requiresConstantRepaintOnlyWhenPlaying = serializedObject.targetObject.GetType().GetCustomAttribute<MMRequiresConstantRepaintOnlyWhenPlayingAttribute>() != null;
+
 			List<FieldInfo> fieldInfoList;
 			MMInspectorGroupAttribute previousGroupAttribute = default;
 			int fieldInfoLength = MMMonoBehaviourFieldInfo.GetFieldInfo(target, out fieldInfoList);
@@ -109,19 +109,21 @@ namespace MoreMountains.Tools
 
 					continue;
 				}
-                
+
 				previousGroupAttribute = group;
 
 				if (!GroupData.TryGetValue(group.GroupName, out groupData))
 				{
 					bool fallbackOpenState = true;
 					if (group.ClosedByDefault) { fallbackOpenState = false; }
-					bool groupIsOpen = EditorPrefs.GetBool(string.Format($"{group.GroupName}{fieldInfoList[i].Name}{target.GetInstanceID()}"), fallbackOpenState);
+					bool groupIsOpen = EditorPrefs.GetBool(string.Format($"{group.GroupName}{fieldInfoList[i].Name}{target.GetEntityId()}"), fallbackOpenState);
 					GroupData.Add(group.GroupName, new MMInspectorGroupData
 					{
 						GroupAttribute = group,
 						GroupColor = MMColors.GetColorAt(previousGroupAttribute.GroupColorIndex),
-						GroupHashSet = new HashSet<string> { fieldInfoList[i].Name }, GroupIsOpen = groupIsOpen });
+						GroupHashSet = new HashSet<string> { fieldInfoList[i].Name },
+						GroupIsOpen = groupIsOpen
+					});
 				}
 				else
 				{
@@ -141,7 +143,7 @@ namespace MoreMountains.Tools
 			}
 			DrawerInitialized = true;
 		}
-		
+
 		public void FillPropertiesList(SerializedProperty serializedProperty)
 		{
 			bool shouldClose = false;
@@ -163,14 +165,14 @@ namespace MoreMountains.Tools
 				PropertiesList.Add(property);
 			}
 		}
-		
+
 		public override VisualElement CreateInspectorGUI()
 		{
 			Initialization();
-			
+
 			VisualElement root = new VisualElement();
 			root.styleSheets.Add(EditorStyleSheet);
-			
+
 			// Draw the script field
 			SerializedProperty scriptProperty = serializedObject.FindProperty("m_Script");
 
@@ -186,21 +188,21 @@ namespace MoreMountains.Tools
 				root.Add(defaultInspector);
 				return root;
 			}
-			
+
 			PropertyField scriptField = new PropertyField(scriptProperty);
-			scriptField.SetEnabled(false); 
+			scriptField.SetEnabled(false);
 			root.Add(scriptField);
 
 			foreach (KeyValuePair<string, MMInspectorGroupData> pair in GroupData)
 			{
 				DrawGroup(pair.Value, root);
 			}
-			
+
 			serializedObject.ApplyModifiedProperties();
 
 			return root;
 		}
-		
+
 		protected virtual void DrawGroup(MMInspectorGroupData groupData, VisualElement root)
 		{
 			Foldout foldout = new Foldout();
@@ -210,10 +212,10 @@ namespace MoreMountains.Tools
 			foldout.style.borderLeftColor = groupData.GroupColor;
 			foldout.viewDataKey = target.name + "-" + _targetTypeName + groupData.GroupAttribute.GroupName;
 			root.Add(foldout);
-			
+
 			var toggleElement = foldout.Q<Toggle>();
 			toggleElement.AddToClassList("mm-foldout-toggle");
-			
+
 			for (int i = 0; i < groupData.PropertiesList.Count; i++)
 			{
 				DrawChild(i, foldout, root);

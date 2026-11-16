@@ -13,7 +13,20 @@ namespace Assets.Scripts.Bot
     [RequireComponent(typeof(PlayerController))]
     public class BotController : MonoBehaviour
     {
-        private enum Intent { Idle, Attack, Defend, Dodge, Aim }
+        private enum Intent { Idle, Attack, Defend, Dodge, Aim, Fetch }
+
+        /// <summary>Un objet n'est ramassé que s'il est à moins de cette distance</summary>
+        private const float FetchMaxDistance = 6f;
+        /// <summary>La boisson est bue si la cible est au moins à cette distance</summary>
+        private const float DrinkMinTravel = 2.5f;
+        /// <summary>Le chocolat est mangé si le palet est à moins de cette distance (tir imminent)</summary>
+        private const float ChocolateMaxDistance = 2.5f;
+        /// <summary>La conserve est lancée sur un adversaire à moins de cette distance, sans mur entre les deux</summary>
+        private const float ThrowMaxDistance = 7f;
+        /// <summary>Le caddie est lancé sur un adversaire à moins de cette distance droit devant</summary>
+        private const float CartLaunchDistance = 5f;
+        /// <summary>Temps max pour se tourner vers la cible avant de lancer</summary>
+        private const float ThrowTurnTime = 0.4f;
 
         /// <summary>Pas de simulation de la trajectoire (à 120 Hz, 150 pas = 1,25 s)</summary>
         private const int AimSimulationSteps = 150;
@@ -42,6 +55,11 @@ namespace Assets.Scripts.Bot
         private bool _allowShoot = true;
         private float _nextDecisionTime;
         private float _releaseDashTime = -1f;
+        private PlayerController _throwTarget;
+        /// <summary>Pour chaque leurre adverse : le bot s'est-il fait avoir (tiré une fois par leurre)</summary>
+        private readonly System.Collections.Generic.Dictionary<Assets.Scripts.Items.CardboardPuck, bool> _decoyFooled = new();
+        private float _throwDeadline;
+        private float _throwErrorAngle;
 
         private float _aimStartTime;
         private Vector3 _aimDirection;
@@ -102,11 +120,14 @@ namespace Assets.Scripts.Bot
                 _releaseDashTime = -1f;
             }
 
-            var puck = PuckController.All.Count > 0 ? PuckController.All[0] : null;
+            var puck = PuckController.Main;
             bool playing = _match == null || _match.Phase == MatchPhase.Playing;
 
             if (_player.State == PlayerState.KO || puck == null || !playing)
             {
+                // Enfermé dans un caddie : il martèle les boutons pour sortir
+                if (_player.IsTrapped && Random.value < Time.deltaTime * 6f) _player.PressDash();
+                _throwTarget = null;
                 CancelAim();
                 _intent = Intent.Idle;
                 _player.SetMoveInput(Vector2.zero);
@@ -119,6 +140,12 @@ namespace Assets.Scripts.Bot
                 return;
             }
 
+            if (_throwTarget != null)
+            {
+                UpdateThrow();
+                return;
+            }
+
             if (Time.time >= _nextDecisionTime)
             {
                 Decide(puck);
@@ -127,7 +154,7 @@ namespace Assets.Scripts.Bot
 
             // Réflexe : le palet est à portée de tir
             if (_allowShoot
-                && (_intent == Intent.Attack || _intent == Intent.Defend)
+                && (_intent == Intent.Attack || _intent == Intent.Defend || _intent == Intent.Fetch)
                 && _player.State == PlayerState.Default
                 && _player.ShootZoneHasPuck
                 && puck.Speed <= puck.EjectionSpeed)
@@ -174,9 +201,22 @@ namespace Assets.Scripts.Bot
                 return;
             }
 
+            if (TryChaseDecoy(me, team))
+            {
+                _intent = Intent.Attack;
+                _moveTarget = ClampReachable(me, _moveTarget);
+                _hasMoveTarget = true;
+                return;
+            }
+
             bool puckReachable = !IsBlocked(me, puckPos, out _);
 
-            if (!puckReachable && team != null && team.Goal != null)
+            if (TryFetchItem(team, me, puckPos, puckVel, targetGoal, out var itemPosition))
+            {
+                _intent = Intent.Fetch;
+                _moveTarget = itemPosition;
+            }
+            else if (!puckReachable && team != null && team.Goal != null)
             {
                 // Palet de l'autre côté d'une barrière : on garde son camp, aligné entre le palet et son but
                 _intent = Intent.Defend;
@@ -195,6 +235,252 @@ namespace Assets.Scripts.Bot
             }
             _moveTarget = ClampReachable(me, _moveTarget);
             _hasMoveTarget = true;
+            TryUseItem(me, puckPos);
+        }
+
+        /// <summary>
+        /// Va chercher un objet de son camp quand rien ne presse : palet pas en route vers son but,
+        /// objet atteignable et proche, coéquipier pas mieux placé.
+        /// </summary>
+        private bool TryFetchItem(TeamState team, Vector3 me, Vector3 puckPos, Vector3 puckVel, Vector3 targetGoal, out Vector3 itemPosition)
+        {
+            itemPosition = default;
+            var items = _player.Items;
+            var spawner = Assets.Scripts.Items.ItemSpawner.Active;
+            if (items == null || items.HasItem || spawner == null || spawner.Pickups.Count == 0) return false;
+
+            // Déjà en route : on continue sans retirer au sort
+            bool alreadyFetching = _intent == Intent.Fetch;
+            if (!alreadyFetching && Random.value > difficulty.itemPickupChance) return false;
+
+            // Danger : le palet approche de son but
+            if (team != null && team.Goal != null)
+            {
+                Vector3 ownGoal = team.GoalPosition;
+                bool inOwnHalf = Vector3.Distance(puckPos, ownGoal) < Vector3.Distance(puckPos, targetGoal);
+                bool towardOwnGoal = Vector3.Dot(puckVel, ownGoal - puckPos) > 0f;
+                if (inOwnHalf && towardOwnGoal && Vector3.Distance(puckPos, ownGoal) < 5f) return false;
+            }
+
+            float best = FetchMaxDistance;
+            bool found = false;
+            foreach (var pickup in spawner.Pickups)
+            {
+                if (pickup == null) continue;
+                Vector3 pos = pickup.Position;
+                float d = Vector3.Distance(Flat(me, false), Flat(pos, false));
+                if (d >= best || IsBlocked(me, pos, out _) || !IsClosestTeammate(team, pos, d)) continue;
+                best = d;
+                itemPosition = pos;
+                found = true;
+            }
+            return found;
+        }
+
+        /// <summary>En équipe, seul le coéquipier sans objet le plus proche va le chercher</summary>
+        private bool IsClosestTeammate(TeamState team, Vector3 position, float myDistance)
+        {
+            if (team == null) return true;
+            foreach (var mate in team.Players)
+            {
+                if (mate == null || mate == _player || mate.State == PlayerState.KO || (mate.Items != null && mate.Items.HasItem)) continue;
+                if (Vector3.Distance(Flat(mate.transform.position, false), Flat(position, false)) < myDistance) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Boisson : bue quand il y a de la route à faire (rattraper le palet, revenir défendre).
+        /// Chocolat : mangé en attaque quand le palet est à portée, juste avant de tirer.
+        /// Jamais pendant un effet : il serait remplacé.
+        /// </summary>
+        private void TryUseItem(Vector3 me, Vector3 puckPos)
+        {
+            var items = _player.Items;
+            if (items == null) return;
+
+            // Caddie poussé : le lancer (dash) sur un adversaire droit devant, sinon le poser assez vite devant son but
+            if (items.Cart != null && items.Cart.IsPushed)
+            {
+                if (OpponentAhead(me, CartLaunchDistance, 15f) && _player.State == PlayerState.Default)
+                {
+                    _player.PressDash();
+                    _releaseDashTime = Time.time + DashHoldTime;
+                }
+                else if (Time.time - items.Cart.SpawnTime > 1.2f) items.PressItem();
+                return;
+            }
+            if (!items.HasItem) return;
+
+            // Caddie en main : sorti en défense, quand le palet est encore loin
+            if (items.Held == Assets.Scripts.Items.ItemKind.Cart)
+            {
+                if (_intent == Intent.Defend && Vector3.Distance(Flat(me, false), Flat(puckPos, false)) > 2f && Random.value < difficulty.itemUseChance)
+                    items.PressItem();
+                return;
+            }
+
+            if (items.Held == Assets.Scripts.Items.ItemKind.CanThrower || items.Held == Assets.Scripts.Items.ItemKind.Firecracker)
+            {
+                if (_intent == Intent.Aim || _intent == Intent.Dodge) return;
+                var target = FindThrowTarget(me, items.Held);
+                if (target == null || Random.value > difficulty.itemUseChance) return;
+                // Se tourne vers la cible (le lancer part devant), puis lance : voir UpdateThrow
+                _throwTarget = target;
+                _throwDeadline = Time.time + ThrowTurnTime;
+                _throwErrorAngle = Random.Range(-difficulty.aimError, difficulty.aimError) * 0.3f;
+                return;
+            }
+
+            if (items.HasEffect) return;
+            if (_intent != Intent.Attack && _intent != Intent.Defend) return;
+            float toPuck = Vector3.Distance(Flat(me, false), Flat(puckPos, false));
+
+            switch (items.Held)
+            {
+                case Assets.Scripts.Items.ItemKind.EnergyDrink:
+                    float travel = Vector3.Distance(Flat(me, false), Flat(_moveTarget, false));
+                    // Le palet est déjà à portée : pas besoin de vitesse
+                    if (travel < DrinkMinTravel || toPuck < 1f) return;
+                    break;
+                case Assets.Scripts.Items.ItemKind.Chocolate:
+                    if (_intent != Intent.Attack || toPuck > ChocolateMaxDistance) return;
+                    break;
+                case Assets.Scripts.Items.ItemKind.Decoy:
+                    // Posé devant lui quand il part à l'attaque, face au but adverse et pas sur le palet : il part vers le défenseur
+                    if (_intent != Intent.Attack || toPuck < 1.5f) return;
+                    var team = _match != null ? _match.GetTeam(_player) : null;
+                    Vector3 goal = ChooseTargetGoal(team, me);
+                    if (Vector3.Dot(Flat(_player.Forward), Flat(goal - me)) < 0.6f) return;
+                    break;
+            }
+            if (Random.value > difficulty.itemUseChance) return;
+            items.TryUse();
+        }
+
+        /// <summary>
+        /// Cible d'un objet lancé, sans mur entre les deux (conserve et pétard passent les barrières des joueurs).
+        /// Conserve : adversaire le plus proche à moins de 7 m. Pétard : adversaire dont la position prévue à l'explosion
+        /// tombe dans la zone (portée ± rayon), et pas de coéquipier dedans ; le bot lui-même est toujours hors de la zone (portée &gt; rayon).
+        /// </summary>
+        private PlayerController FindThrowTarget(Vector3 me, Assets.Scripts.Items.ItemKind kind)
+        {
+            int walls = _puckCollisionMask & ~LayerMask.GetMask("Player");
+            var petard = Assets.Scripts.Items.ItemsTuningController.Config.firecracker;
+            PlayerController best = null;
+            float bestScore = float.MaxValue;
+            foreach (var other in PlayerController.All)
+            {
+                if (other == _player || !other.CanBeEjected) continue;
+                if (other.TeamIndex >= 0 && other.TeamIndex == _player.TeamIndex) continue;
+                Vector3 aim = ThrowAimPoint(me, other, kind);
+                float d = Vector3.Distance(Flat(me, false), Flat(aim, false));
+                float score;
+                if (kind == Assets.Scripts.Items.ItemKind.Firecracker)
+                {
+                    // Le pétard tombe toujours à sa portée : la cible doit être autour
+                    score = Mathf.Abs(d - petard.range);
+                    if (score > petard.radius * 0.7f || petard.range <= petard.radius + 0.3f) continue;
+                    if (TeammateNear(_player.TeamIndex, me + Flat(aim - me) * petard.range, petard.radius)) continue;
+                }
+                else
+                {
+                    score = d;
+                    if (d >= ThrowMaxDistance) continue;
+                }
+                if (Physics.Linecast(me, other.transform.position, walls, QueryTriggerInteraction.Ignore)) continue;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = other;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Un adversaire à portée, dans un cône devant le joueur</summary>
+        private bool OpponentAhead(Vector3 me, float distance, float angle)
+        {
+            Vector3 forward = Flat(_player.Forward);
+            foreach (var other in PlayerController.All)
+            {
+                if (other == _player || other.IsTrapped || other.IsEjected) continue;
+                if (other.TeamIndex >= 0 && other.TeamIndex == _player.TeamIndex) continue;
+                Vector3 to = Flat(other.transform.position - me, false);
+                if (to.magnitude <= distance && Vector3.Angle(forward, to) <= angle) return true;
+            }
+            return false;
+        }
+
+        private static bool TeammateNear(int teamIndex, Vector3 point, float radius)
+        {
+            if (teamIndex < 0) return false;
+            foreach (var p in PlayerController.All)
+                if (p.TeamIndex == teamIndex && Vector3.Distance(Flat(p.transform.position, false), Flat(point, false)) < radius) return true;
+            return false;
+        }
+
+        /// <summary>Où sera la cible quand l'objet arrivera (conserve : temps de vol ; pétard : vol + mèche)</summary>
+        private static Vector3 ThrowAimPoint(Vector3 me, PlayerController target, Assets.Scripts.Items.ItemKind kind)
+        {
+            var config = Assets.Scripts.Items.ItemsTuningController.Config;
+            float time = kind == Assets.Scripts.Items.ItemKind.Firecracker
+                ? config.firecracker.TotalTime
+                : Vector3.Distance(Flat(me, false), Flat(target.transform.position, false)) / Mathf.Max(1f, config.canThrower.speed);
+            var body = target.GetComponent<Rigidbody>();
+            return target.transform.position + (body != null ? Flat(body.linearVelocity, false) : Vector3.zero) * time;
+        }
+
+        /// <summary>Se tourne vers le point où sera la cible à l'arrivée de la conserve, et lance quand il est aligné</summary>
+        private void UpdateThrow()
+        {
+            var target = _throwTarget;
+            var items = _player.Items;
+            bool throwable = items != null && (items.Held == Assets.Scripts.Items.ItemKind.CanThrower || items.Held == Assets.Scripts.Items.ItemKind.Firecracker);
+            if (target == null || !throwable || !target.CanBeEjected)
+            {
+                _throwTarget = null;
+                return;
+            }
+
+            Vector3 me = transform.position;
+            Vector3 aim = ThrowAimPoint(me, target, items.Held);
+            Vector3 dir = Quaternion.Euler(0f, _throwErrorAngle, 0f) * Flat(aim - me);
+
+            // Petit pas dans la direction voulue : le joueur s'oriente vers le stick
+            _player.SetMoveInput(new Vector2(dir.x, dir.z) * 0.15f);
+            float angle = Vector3.Angle(Flat(_player.Forward), dir);
+            if (angle < 6f || (Time.time >= _throwDeadline && angle < 15f))
+            {
+                items.TryUse();
+                _throwTarget = null;
+                _player.SetMoveInput(Vector2.zero);
+            }
+            else if (Time.time >= _throwDeadline) _throwTarget = null;
+        }
+
+        /// <summary>
+        /// Palet en carton posé par un adversaire : selon sa crédulité, le bot le prend pour le vrai et va l'intercepter
+        /// (il ne sait pas lequel est le vrai, comme un joueur). Décidé une fois par leurre.
+        /// </summary>
+        private bool TryChaseDecoy(Vector3 me, TeamState team)
+        {
+            foreach (var key in new System.Collections.Generic.List<Assets.Scripts.Items.CardboardPuck>(_decoyFooled.Keys))
+                if (key == null || !key.enabled) _decoyFooled.Remove(key);
+
+            foreach (var decoy in Assets.Scripts.Items.CardboardPuck.All)
+            {
+                if (decoy == null || (team != null && decoy.TeamIndex == team.Index)) continue;
+                if (!_decoyFooled.TryGetValue(decoy, out bool fooled))
+                {
+                    fooled = Random.value < difficulty.decoyGullibility;
+                    _decoyFooled[decoy] = fooled;
+                }
+                if (!fooled) continue;
+                _moveTarget = decoy.Position + Flat(decoy.Velocity, false) * Mathf.Min(difficulty.anticipation, 0.3f);
+                return true;
+            }
+            return false;
         }
 
         private bool IsBlocked(Vector3 from, Vector3 to, out RaycastHit hit)

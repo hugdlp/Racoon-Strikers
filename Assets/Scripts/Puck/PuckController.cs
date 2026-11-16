@@ -14,6 +14,8 @@ namespace Assets.Scripts.Puck
     {
         /// <summary>Tous les palets actifs</summary>
         public static readonly List<PuckController> All = new();
+        /// <summary>Le vrai palet du match (les palets en carton sont aussi dans All)</summary>
+        public static PuckController Main => All.Find(p => !p.IsDecoy);
 
         /// <summary>
         /// Lance le palet dans une direction aléatoire au démarrage. Désactivé par le MatchController qui gère la mise en jeu.
@@ -50,6 +52,12 @@ namespace Assets.Scripts.Puck
         /// </summary>
         [SerializeField] private float stopBrake = 30f;
 
+        /// <summary>
+        /// Un tir qui part plus vite que ça (relancer un palet déjà lancé à pleine vitesse) est un tir ultra :
+        /// il traverse les joueurs sans être dévié et éjecte ceux qu'il touche
+        /// </summary>
+        [SerializeField] private float ultraShotSpeed = 60f;
+
         private Rigidbody _rb;
         private Renderer _renderer;
         private Color _originalColor;
@@ -62,6 +70,9 @@ namespace Assets.Scripts.Puck
         private float _lastPinchTime = float.NegativeInfinity;
         private float _lastStopEventTime = float.NegativeInfinity;
         private TuningBinding[] _tuning;
+        private Collider _bodyCollider;
+        private float _pendingSlow = 1f;
+        private readonly List<Collider> _ignoredPlayers = new();
 
         private PuckState _state = PuckState.Free;
         private Vector3 _targetVelocity;
@@ -73,8 +84,29 @@ namespace Assets.Scripts.Puck
 
 
         public Rigidbody Rb => _rb;
+        /// <summary>Direction finale de la courbe en cours (tir)</summary>
+        public Vector3 TargetVelocity => _targetVelocity;
+        public float Friction => friction;
+        public float SwerveStrength => swerveStrength;
+
+        /// <summary>Couleur du palet à cette vitesse (arrêté, lent, rapide, met KO)</summary>
+        public Color ColorForSpeed(float mag)
+        {
+            if (mag < 1) return _stoppedColor;
+            if (mag < minSpeed) return _minSpeedColor;
+            if (mag < ejectionSpeed) return _maxSpeedColor;
+            return _ejectionColor;
+        }
+
         public Collider LastStriker => _lastHitStriker;
-        public bool CanEject => _lastFrameVelocity.magnitude > ejectionSpeed;
+        /// <summary>Vitesse au pas précédent (avant un choc)</summary>
+        public Vector3 LastVelocity => _lastFrameVelocity;
+        /// <summary>Palet en carton (objet leurre) : ne marque pas, ne met pas KO</summary>
+        public bool IsDecoy { get; set; }
+        /// <summary>Tir ultra en cours : traverse les joueurs et les éjecte</summary>
+        public bool IsUltra { get; private set; }
+        public float UltraShotSpeed => ultraShotSpeed;
+        public bool CanEject => !IsDecoy && _lastFrameVelocity.magnitude > ejectionSpeed;
         public float MinSpeed => minSpeed;
         public float EjectionSpeed => ejectionSpeed;
         public float Speed => _rb.linearVelocity.magnitude;
@@ -82,6 +114,7 @@ namespace Assets.Scripts.Puck
         void Awake()
         {
             _rb = GetComponent<Rigidbody>();
+            _bodyCollider = GetComponent<Collider>();
             _renderer = GetComponent<Renderer>();
             _originalColor = _renderer.material.color;
             _tuning = CreateTuningBindings();
@@ -112,6 +145,7 @@ namespace Assets.Scripts.Puck
             new TuningBinding(nameof(PhysicsTuning.puckSwerveStrength), () => swerveStrength, v => swerveStrength = v),
             new TuningBinding(nameof(PhysicsTuning.puckSpeedInfluence), () => puckSpeedInfluence, v => puckSpeedInfluence = v),
             new TuningBinding(nameof(PhysicsTuning.puckStopBrake), () => stopBrake, v => stopBrake = v),
+            new TuningBinding(nameof(PhysicsTuning.puckUltraShotSpeed), () => ultraShotSpeed, v => ultraShotSpeed = v),
         };
 
         void Start()
@@ -135,12 +169,16 @@ namespace Assets.Scripts.Puck
 
         void FixedUpdate()
         {
+            if (_pendingSlow < 1f && !_rb.isKinematic) _rb.linearVelocity *= _pendingSlow;
+            _pendingSlow = 1f;
             _lastFrameVelocity = _rb.linearVelocity;
 
             HandleColorWithSpeed();
             // Palet figé (après un but, avant l'engagement) : Unity ignore toute vitesse donnée à un corps kinematic
             if (_rb.isKinematic) return;
             ApplyFriction();
+            if (IsUltra && _rb.linearVelocity.magnitude < ejectionSpeed) EndUltra();
+            if (IsUltra) CheckUltraContacts();
 
             switch (_state)
             {
@@ -162,23 +200,7 @@ namespace Assets.Scripts.Puck
 
         private void HandleColorWithSpeed()
         {
-            var mag = _rb.linearVelocity.magnitude;
-            if (mag < 1)
-            {
-                _renderer.material.color = _stoppedColor;
-            }
-            else if (mag < minSpeed)
-            {
-                _renderer.material.color = _minSpeedColor;
-            }
-            else if (mag >= minSpeed && mag < ejectionSpeed)
-            {
-                _renderer.material.color = _maxSpeedColor;
-            }
-            else
-            {
-                _renderer.material.color = _ejectionColor;
-            }
+            _renderer.material.color = ColorForSpeed(_rb.linearVelocity.magnitude);
         }
 
         private void ApplyFriction()
@@ -216,6 +238,25 @@ namespace Assets.Scripts.Puck
             return true;
         }
 
+        /// <summary>
+        /// Souffle d'une explosion (pétard) : le palet repart à cette vitesse, compté comme frappé par <paramref name="striker"/>
+        /// (le but lui revient, et comme pour un tir le palet qu'il a soufflé ne le met pas KO). Sans effet sur un palet figé.
+        /// </summary>
+        public void ApplyBlast(Vector3 velocity, Collider striker)
+        {
+            if (_rb.isKinematic) return;
+            velocity.y = 0f;
+            _state = PuckState.Free;
+            _rb.linearVelocity = velocity;
+            _lastFrameVelocity = velocity;
+            if (striker == null) return;
+            _lastHitStriker = striker;
+            _ignoreHitEndTime = Time.time + 0.1f;
+        }
+
+        /// <summary>Ralentit le palet au prochain pas physique (après le rebond qu'il calcule lui-même) : caddie</summary>
+        public void SlowNextStep(float factor) => _pendingSlow = Mathf.Min(_pendingSlow, Mathf.Clamp01(factor));
+
         public bool CanBeStopBy(Collider col)
         {
             if (col == _lastStopStriker && Time.time < _ignoreStopEndTime) return false;
@@ -225,7 +266,7 @@ namespace Assets.Scripts.Puck
         }
         public void PinchPuck(Collider playerCol)
         {
-            if (_rb.isKinematic) return;
+            if (_rb.isKinematic || IsUltra) return;
             var playerTransform = playerCol.transform;
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
@@ -294,7 +335,8 @@ namespace Assets.Scripts.Puck
         public float ExecuteShoot(Collider playerCol, float power, float chargeRatio = 0f)
         {
             var (baseDir, finalDir, spinDir) = ComputeShootDirections(playerCol);
-            if (_rb.isKinematic || !CanBeHitBy(playerCol)) return spinDir;
+            // Un tir ultra ne se dévie pas
+            if (_rb.isKinematic || IsUltra || !CanBeHitBy(playerCol)) return spinDir;
 
             float speed = ComputeShootSpeed(power);
 
@@ -303,6 +345,7 @@ namespace Assets.Scripts.Puck
             _state = PuckState.Swerving;
 
             GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Shoot, playerCol, Mathf.Max(chargeRatio, SpeedToIntensity(speed))));
+            if (!IsDecoy && speed >= ultraShotSpeed) StartUltra(playerCol);
             return spinDir;
         }
 
@@ -325,6 +368,42 @@ namespace Assets.Scripts.Puck
             }
 
             return points;
+        }
+
+        /// <summary>
+        /// Positions futures du palet depuis son état actuel, un point par pas physique : même formule que FixedUpdate
+        /// (friction, vitesse minimale, courbe du tir, freinage s'il est stoppé), rebonds simples sur les murs.
+        /// Sert à la visée du dash.
+        /// </summary>
+        public void PredictTrajectory(float duration, List<Vector3> points, int wallMask)
+        {
+            points.Clear();
+            Vector3 pos = _rb.position;
+            Vector3 velocity = _rb.linearVelocity;
+            if (_rb.isKinematic) velocity = Vector3.zero;
+            float dt = Time.fixedDeltaTime;
+            int steps = Mathf.Clamp(Mathf.CeilToInt(duration / dt), 1, 600);
+            var body = GetComponent<Collider>();
+            float radius = body != null ? Mathf.Min(body.bounds.extents.x, body.bounds.extents.z) : 0.1f;
+
+            for (int i = 0; i < steps; i++)
+            {
+                if (velocity.magnitude > minSpeed) velocity *= friction;
+                else if (_state == PuckState.Free && velocity.sqrMagnitude > 0.0001f) velocity = velocity.normalized * minSpeed;
+
+                if (_state == PuckState.Stopped) velocity = Vector3.Lerp(velocity, Vector3.zero, dt * stopBrake);
+                else if (_state == PuckState.Swerving)
+                {
+                    float mag = velocity.magnitude;
+                    velocity = Vector3.Lerp(velocity, _targetVelocity, swerveStrength * dt * mag / 4.0f).normalized * mag;
+                }
+
+                Vector3 move = velocity * dt;
+                if (move.sqrMagnitude > 0f && Physics.SphereCast(pos, radius, move.normalized, out var hit, move.magnitude, wallMask, QueryTriggerInteraction.Ignore))
+                    velocity = Vector3.Reflect(velocity, new Vector3(hit.normal.x, 0f, hit.normal.z).normalized);
+                else pos += move;
+                points.Add(pos);
+            }
         }
 
         private void OnDrawGizmos()
@@ -354,7 +433,7 @@ namespace Assets.Scripts.Puck
 
         public void ExecuteDashShoot(Vector3 dashDirection, Collider playerCol, float power)
         {
-            if (_rb.isKinematic || !CanBeHitBy(playerCol)) return;
+            if (_rb.isKinematic || IsUltra || !CanBeHitBy(playerCol)) return;
 
             // Vector3 directionToPuck = (transform.position - playerCol.transform.position).normalized;
             // if (Vector3.Dot(dashDirection, directionToPuck) < 0) return;
@@ -366,13 +445,74 @@ namespace Assets.Scripts.Puck
             _rb.linearVelocity = minSpeed * power * dashDirection;
 
             GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.DashShoot, playerCol, SpeedToIntensity(_rb.linearVelocity.magnitude)));
+            if (!IsDecoy && _rb.linearVelocity.magnitude >= ultraShotSpeed) StartUltra(playerCol);
         }
+
+        #region Tir ultra
+        /// <summary>Tir ultra : le palet traverse les joueurs (collisions ignorées) jusqu'à repasser sous la vitesse d'éjection</summary>
+        private void StartUltra(Collider striker)
+        {
+            IsUltra = true;
+            foreach (var player in PlayerController.All)
+            {
+                var body = player.BodyCollider;
+                if (body == null || _bodyCollider == null) continue;
+                Physics.IgnoreCollision(_bodyCollider, body, true);
+                _ignoredPlayers.Add(body);
+            }
+            GameEvents.RaiseUltraShot(this, striker != null ? striker.GetComponent<PlayerController>() : null);
+        }
+
+        private void EndUltra()
+        {
+            foreach (var body in _ignoredPlayers)
+                if (body != null && _bodyCollider != null) Physics.IgnoreCollision(_bodyCollider, body, false);
+            _ignoredPlayers.Clear();
+            IsUltra = false;
+        }
+
+        /// <summary>Distance au centre d'un joueur sous laquelle un tir ultra le touche</summary>
+        private const float UltraHitRadius = 0.45f;
+
+        /// <summary>
+        /// À cette vitesse le palet avance de plus d'un demi-mètre par pas : il traverserait les petites zones des joueurs
+        /// sans les déclencher. On teste donc tout le segment parcouru pendant le pas.
+        /// </summary>
+        private void CheckUltraContacts()
+        {
+            Vector3 from = _rb.position;
+            Vector3 to = from + _rb.linearVelocity * Time.fixedDeltaTime;
+            from.y = to.y = 0f;
+            Vector3 segment = to - from;
+            foreach (var player in PlayerController.All.ToArray())
+            {
+                if (!IsUltra) return;
+                Vector3 p = player.transform.position;
+                p.y = 0f;
+                float t = segment.sqrMagnitude > 0f ? Mathf.Clamp01(Vector3.Dot(p - from, segment) / segment.sqrMagnitude) : 0f;
+                if (Vector3.Distance(p, from + segment * t) <= UltraHitRadius) HandleUltraContact(player);
+            }
+        }
+
+        /// <summary>Un joueur se trouve sur la route d'un tir ultra : il est éjecté, le palet continue sans être dévié</summary>
+        public void HandleUltraContact(PlayerController player)
+        {
+            if (!IsUltra || player == null || player.BodyCollider == _lastHitStriker || !player.CanBeEjected) return;
+            var settings = Assets.Scripts.Items.ItemsTuningController.Config.canThrower;
+            Vector3 direction = _rb.linearVelocity;
+            player.Eject(direction, settings.knockbackSpeed * 1.2f, settings.knockbackTime, settings.outTime, true, settings.respawnImmunity,
+                () => Assets.Scripts.Match.MatchController.Instance != null ? Assets.Scripts.Match.MatchController.Instance.GetRespawn(player) : (player.transform.position, -direction),
+                settings.flightHeight);
+            GameEvents.RaiseUltraHit(this, player);
+        }
+        #endregion
 
         public PuckState State => _state;
 
         public void SetState(PuckState newState)
         {
             if (_rb.isKinematic) return; // palet figé : les joueurs ne peuvent pas le stopper / libérer
+            if (IsUltra && newState == PuckState.Stopped) return; // un tir ultra ne s'arrête pas
             bool justStopped = newState == PuckState.Stopped && _state != PuckState.Stopped;
             _state = newState;
 
@@ -406,6 +546,7 @@ namespace Assets.Scripts.Puck
         /// <summary>Immobilise le palet sur place (kinematic) jusqu'au prochain LaunchRandomly</summary>
         public void Freeze()
         {
+            if (IsUltra) EndUltra();
             _state = PuckState.Stopped;
             // Déjà kinematic (figé deux fois) : Unity refuse de toucher sa vélocité
             if (!_rb.isKinematic) _rb.linearVelocity = Vector3.zero;

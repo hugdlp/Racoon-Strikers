@@ -27,7 +27,7 @@ namespace Assets.Scripts.EditorTools
         [Tooltip("Ligne médiane (2 équipes) ou séparations entre les secteurs (3+) : chaque équipe reste dans sa zone")]
         public bool zoneDelimiters = true;
         public float delimiterThickness = 1.1f;
-        [Tooltip("Zone interdite aux joueurs devant chaque but, sur la largeur du but : profondeur côté terrain (elle déborde d'autant dans le but). 0 = pas de zone")]
+        [Tooltip("Zone interdite aux joueurs dans chaque but, sur la largeur du but, à partir de la face des murs (rien ne dépasse dans le terrain) : elle s'enfonce de 2 × cette valeur dans le but. 0 = pas de zone")]
         public float goalZoneDepth = 0.6f;
 
         [Tooltip("Distance entre le centre du but et les points d'apparition")]

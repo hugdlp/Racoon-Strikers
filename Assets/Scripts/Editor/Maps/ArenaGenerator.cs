@@ -156,9 +156,10 @@ namespace Assets.Scripts.EditorTools
                     }
                 }
 
-                // Zone interdite aux joueurs devant le but (le palet la traverse)
+                // Zone interdite aux joueurs dans l'embouchure du but (le palet la traverse). Elle affleure la face des murs :
+                // rien ne dépasse dans le terrain, un joueur qui longe le mur ne s'y accroche pas
                 if (s.goalZoneDepth > 0f)
-                    Delimiter(delimiters, $"Zone but {team + 1}", middle, tangent, s.goalWidth, 2f * s.goalZoneDepth, baseMaterial, delimiterLayer);
+                    Delimiter(delimiters, $"Zone but {team + 1}", middle + n * s.goalZoneDepth, tangent, s.goalWidth, 2f * s.goalZoneDepth, baseMaterial, delimiterLayer);
 
                 // Points d'apparition
                 var spawnList = new List<Transform>();

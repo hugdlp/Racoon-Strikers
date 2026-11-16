@@ -17,6 +17,21 @@ namespace Assets.Scripts.Juice
         PlayerKnockOut,
         Goal,
         MatchWin,
+        // Objets (ajoutés à la fin : les slots déjà réglés gardent leur numéro)
+        /// <summary>Explosion du pétard</summary>
+        ItemExplosion,
+        /// <summary>Joueur touché par un objet qui l'éjecte (départ de l'envol)</summary>
+        PlayerEjected,
+        /// <summary>Joueur éjecté qui disparaît</summary>
+        PlayerVanish,
+        /// <summary>Joueur qui revient en jeu après une éjection</summary>
+        PlayerRespawn,
+        /// <summary>Conserve qui s'écrase sur un mur</summary>
+        CanWallHit,
+        /// <summary>Palet leurre qui disparaît</summary>
+        DecoyPoof,
+        /// <summary>Pétard qui touche le sol / rebondit</summary>
+        ItemBounce,
     }
 
     /// <summary>Effets continus, actifs tant qu'un état dure</summary>

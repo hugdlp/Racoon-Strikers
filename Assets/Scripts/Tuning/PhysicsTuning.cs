@@ -128,6 +128,10 @@ namespace Assets.Scripts.Tuning
         [Tooltip("Rapidité avec laquelle le palet s'immobilise quand un joueur le stoppe")]
         public TunableFloat puckStopBrake = new(30f);
 
+        [Tuning("Vitesse d'un tir ultra", 20f, 200f)]
+        [Tooltip("Un tir qui part plus vite que ça (relancer un palet lancé à pleine vitesse) traverse les joueurs sans être dévié et les éjecte")]
+        public TunableFloat puckUltraShotSpeed = new(60f);
+
         [Header("Monde")]
         [Tuning("Fréquence physique (Hz)", 30f, 240f)]
         [Tooltip("Pas physiques par seconde. La friction du palet s'appliquant à chaque pas, la changer modifie aussi le freinage")]

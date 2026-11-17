@@ -18,7 +18,7 @@ namespace Assets.Scripts.Match
     public class MatchMenu : MonoBehaviour
     {
         public enum MenuState { Setup, Playing, Paused }
-        private enum Row { Arena, Humans, Bots, BotLevel, Physics, Camera, Play }
+        private enum Row { Mode, Arena, Humans, Bots, BotLevel, Physics, Camera, Play }
         private enum PauseRow { Resume, Menu, Quit }
 
         public static MatchMenu Instance { get; private set; }
@@ -40,9 +40,21 @@ namespace Assets.Scripts.Match
         private int _humans = 1;
         private int _bots = 1;
         private BotLevel _botLevel = BotLevel.Normal;
+        private bool _itemTest;
         private int _physicsIndex;   // 0 = valeurs d'origine, puis les configs du PhysicsTuningController
         private int _cameraIndex;    // index dans CameraTuningController.Entries
         private readonly Dictionary<int, Vector2Int> _stickDirections = new();
+        // Jonction : le PlayerInputManager fait rejoindre sur n'importe quel bouton, avant notre Update. Ce même appui
+        // (Start, Échap, A) ne doit pas aussi mettre en pause ou valider « Reprendre » : on ignore pendant cette frame
+        // les appareils du joueur qui vient d'arriver. Détecté en comparant PlayerInput.all d'une frame à l'autre,
+        // pour ne pas dépendre du mode de notification du PlayerInputManager (son événement C# onPlayerJoined
+        // n'est levé qu'en « Invoke C Sharp Events »).
+        private readonly HashSet<PlayerInput> _knownPlayers = new();
+        private readonly HashSet<InputDevice> _justJoinedDevices = new();
+        // Indice de jonction : style créé une fois, texte refait seulement quand le nombre d'humains change
+        private GUIStyle _joinStyle;
+        private int _joinTextHumans = -1;
+        private string _joinText;
 
         private GUIStyle _titleStyle, _subtitleStyle, _rowStyle, _rowSelectedStyle, _valueStyle, _valueSelectedStyle, _arrowStyle, _playStyle, _playSelectedStyle, _hintStyle;
 
@@ -56,6 +68,8 @@ namespace Assets.Scripts.Match
         public int Humans { get => _humans; set { _humans = Mathf.Clamp(value, 1, MaxHumans); ClampCounts(); } }
         public int Bots { get => _bots; set => _bots = Mathf.Clamp(value, 0, MaxBots); }
         public BotLevel BotLevel { get => _botLevel; set => _botLevel = value; }
+        /// <summary>Mode « Test des objets » au lieu d'un match</summary>
+        public bool ItemTest { get => _itemTest; set => _itemTest = value; }
         /// <summary>0 = valeurs d'origine, puis les configs du PhysicsTuningController dans l'ordre</summary>
         public int PhysicsIndex { get => _physicsIndex; set => _physicsIndex = Wrap(value, PhysicsCount); }
         /// <summary>Index dans CameraTuningController.Entries (0 = caméra de la scène)</summary>
@@ -84,6 +98,7 @@ namespace Assets.Scripts.Match
 
             if (_loader != null) _arenaIndex = Mathf.Max(0, _loader.Selected);
             LoadChoices();
+            foreach (var input in PlayerInput.all) _knownPlayers.Add(input);
 
             // Arène déjà en jeu (posée dans la scène, ou chargée d'office par un outil) : pas de menu, Échap l'ouvre
             if (_loader != null && _loader.Current != null) _state = MenuState.Playing;
@@ -105,7 +120,7 @@ namespace Assets.Scripts.Match
         public void ShowSetup(bool cursorOnPlay)
         {
             _state = MenuState.Setup;
-            _row = cursorOnPlay ? (int)Row.Play : (int)Row.Arena;
+            _row = cursorOnPlay ? (int)Row.Play : (int)Row.Mode;
             if (_inputManager != null) _inputManager.DisableJoining();
             ParkHumans(true);
             ClampCounts();
@@ -121,7 +136,7 @@ namespace Assets.Scripts.Match
                 return;
             }
 
-            MatchSettings.Current = new MatchSettings { HumanCount = _humans, BotCount = _bots, BotLevel = _botLevel };
+            MatchSettings.Current = new MatchSettings { HumanCount = _humans, BotCount = _bots, BotLevel = _botLevel, ItemTest = _itemTest };
             if (_physics != null) _physics.SetConfig(_physicsIndex == 0 ? null : _physics.Presets[_physicsIndex - 1]);
             if (_camera != null) _camera.ActivateEntry(_cameraIndex);
             SaveChoices();
@@ -138,6 +153,9 @@ namespace Assets.Scripts.Match
             _pauseRow = (int)PauseRow.Resume;
             GameFeelController.Paused = true;
             Time.timeScale = 0f;
+            // Mettre en pause pendant une charge ne doit pas tirer (DeactivateInput relâche le bouton de tir)
+            foreach (var player in PlayerController.All)
+                if (player != null && !player.IsBot) player.CancelCharge();
             SetHumanInput(false);
         }
 
@@ -173,7 +191,7 @@ namespace Assets.Scripts.Match
         private void ParkHumans(bool park)
         {
             int index = 0;
-            foreach (var player in FindObjectsByType<PlayerController>(FindObjectsSortMode.None))
+            foreach (var player in FindObjectsByType<PlayerController>())
             {
                 if (player.IsBot) continue;
                 if (park)
@@ -201,6 +219,7 @@ namespace Assets.Scripts.Match
         {
             switch (row)
             {
+                case Row.Mode: _itemTest = !_itemTest; break;
                 case Row.Arena: ArenaIndex += direction; break;
                 case Row.Humans: Humans += direction; break;
                 case Row.Bots: Bots += direction; break;
@@ -244,6 +263,7 @@ namespace Assets.Scripts.Match
             _humans = PlayerPrefs.GetInt("RS.Menu.Humans", _humans);
             _bots = PlayerPrefs.GetInt("RS.Menu.Bots", _bots);
             _botLevel = (BotLevel)PlayerPrefs.GetInt("RS.Menu.BotLevel", (int)_botLevel);
+            _itemTest = PlayerPrefs.GetInt("RS.Menu.ItemTest", 0) == 1;
             if (_physics != null)
             {
                 string physicsName = PlayerPrefs.GetString("RS.Menu.Physics", "");
@@ -266,6 +286,7 @@ namespace Assets.Scripts.Match
             PlayerPrefs.SetInt("RS.Menu.Humans", _humans);
             PlayerPrefs.SetInt("RS.Menu.Bots", _bots);
             PlayerPrefs.SetInt("RS.Menu.BotLevel", (int)_botLevel);
+            PlayerPrefs.SetInt("RS.Menu.ItemTest", _itemTest ? 1 : 0);
             PlayerPrefs.SetString("RS.Menu.Physics", _physicsIndex == 0 ? "" : PhysicsLabel());
             PlayerPrefs.SetString("RS.Menu.Camera", CameraLabel());
             PlayerPrefs.Save();
@@ -275,6 +296,7 @@ namespace Assets.Scripts.Match
         #region Entrées (clavier, manettes)
         void Update()
         {
+            TrackJoins();
             var nav = ReadNav();
             switch (_state)
             {
@@ -310,11 +332,23 @@ namespace Assets.Scripts.Match
             }
         }
 
+        /// <summary>Note les appareils des joueurs apparus depuis la frame précédente (ils viennent de rejoindre)</summary>
+        private void TrackJoins()
+        {
+            _justJoinedDevices.Clear();
+            _knownPlayers.RemoveWhere(p => p == null);
+            foreach (var input in PlayerInput.all)
+            {
+                if (!_knownPlayers.Add(input)) continue;
+                foreach (var device in input.devices) _justJoinedDevices.Add(device);
+            }
+        }
+
         private Nav ReadNav()
         {
             var nav = new Nav();
             var keyboard = Keyboard.current;
-            if (keyboard != null)
+            if (keyboard != null && !_justJoinedDevices.Contains(keyboard))
             {
                 nav.Up = keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame || keyboard.zKey.wasPressedThisFrame;
                 nav.Down = keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame;
@@ -325,6 +359,7 @@ namespace Assets.Scripts.Match
             }
             foreach (var pad in Gamepad.all)
             {
+                if (_justJoinedDevices.Contains(pad)) continue; // cet appui a servi à rejoindre
                 var step = StickStep(pad);
                 nav.Up |= pad.dpad.up.wasPressedThisFrame || step.y > 0;
                 nav.Down |= pad.dpad.down.wasPressedThisFrame || step.y < 0;
@@ -369,12 +404,13 @@ namespace Assets.Scripts.Match
         private void DrawSetup(float width, float height)
         {
             Backdrop(width, height, 0.92f);
-            const float panelWidth = 720f, panelHeight = 540f;
+            const float panelWidth = 720f, panelHeight = 590f;
             GUILayout.BeginArea(new Rect((width - panelWidth) * 0.5f, (height - panelHeight) * 0.5f, panelWidth, panelHeight), GUI.skin.box);
             GUILayout.Label("Raccoon Strikers", _titleStyle);
             GUILayout.Label("Avant-match", _subtitleStyle);
             GUILayout.Space(16f);
 
+            DrawChoiceRow(Row.Mode, "Mode", _itemTest ? "Test des objets" : "Match");
             DrawChoiceRow(Row.Arena, "Arène", ArenaLabel());
             DrawChoiceRow(Row.Humans, "Joueurs", _humans.ToString());
             DrawChoiceRow(Row.Bots, "Bots", _bots + (MaxBots == 0 ? "  (arène pleine)" : ""));
@@ -386,7 +422,8 @@ namespace Assets.Scripts.Match
             bool playSelected = (Row)_row == Row.Play;
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button(playSelected ? "> Jouer <" : "Jouer", playSelected ? _playSelectedStyle : _playStyle, GUILayout.Width(260f), GUILayout.Height(52f))) StartMatch();
+            string play = _itemTest ? "Tester" : "Jouer";
+            if (GUILayout.Button(playSelected ? $"> {play} <" : play, playSelected ? _playSelectedStyle : _playStyle, GUILayout.Width(260f), GUILayout.Height(52f))) StartMatch();
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
@@ -444,12 +481,20 @@ namespace Assets.Scripts.Match
         private void DrawPlayingHints(float width)
         {
             var match = MatchController.Instance;
-            if (match != null && match.HumansExpected > match.HumanCount)
+            int humans = match != null ? match.HumanCount : 0;
+            if (match != null && match.HumansExpected > humans)
             {
-                var style = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
-                GUI.Box(new Rect(width * 0.5f - 300f, 80f, 600f, 36f), $"Joueur {match.HumanCount + 1} : appuyez sur un bouton de votre manette pour rejoindre", style);
+                if (humans != _joinTextHumans)
+                {
+                    _joinTextHumans = humans;
+                    _joinText = $"Joueur {humans + 1} : appuyez sur un bouton de votre manette pour rejoindre";
+                }
+                // y 112 : sous le toast du panneau des objets (y 78 à 106)
+                GUI.Box(new Rect(width * 0.5f - 300f, 112f, 600f, 36f), _joinText, _joinStyle);
             }
-            GUI.Label(new Rect(width - 190f, 8f, 180f, 22f), "Échap / Start : pause", _hintStyle);
+            // Le panneau caméra (F3) occupe le coin haut droit : l'aide passerait dessous
+            if (_camera == null || !_camera.PanelVisible)
+                GUI.Label(new Rect(width - 190f, 8f, 180f, 22f), "Échap / Start : pause", _hintStyle);
         }
 
         private static void Backdrop(float width, float height, float alpha)
@@ -477,6 +522,7 @@ namespace Assets.Scripts.Match
             _playSelectedStyle.normal.textColor = highlight;
             _playSelectedStyle.hover.textColor = highlight;
             _hintStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true, alignment = TextAnchor.MiddleCenter };
+            _joinStyle = new GUIStyle(GUI.skin.box) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
         }
         #endregion
     }

@@ -19,7 +19,35 @@ namespace Assets.Scripts.PlayerZones
         protected PuckController _puckController => Puck;
 
         public bool HasPuck => Puck != null;
-        public bool PuckExitedFlag = false;
+
+        /// <summary>
+        /// Palets sortis de la zone depuis moins d'une frame (encore comptés dans la zone). Suivis par palet : la sortie
+        /// du palet en carton ne doit pas faire libérer le vrai palet tenu, et un palet qui ressort puis rentre avant
+        /// la fin de la frame (rebond sur un mur tout proche, 2 pas physiques par frame) ne doit pas être oublié.
+        /// </summary>
+        private readonly HashSet<PuckController> _leaving = new();
+
+        /// <summary>Un palet vient de sortir de la zone (vrai pendant une frame)</summary>
+        public bool PuckExitedFlag => _leaving.Count > 0;
+
+        /// <summary>Ce palet vient de sortir de la zone (encore compté dedans pendant une frame)</summary>
+        public bool IsLeaving(PuckController puck) => puck != null && _leaving.Contains(puck);
+
+        /// <summary>
+        /// Repasse en Free les palets arrêtés (Stopped) qui viennent de sortir de la zone, et seulement eux
+        /// (pas le palet le plus proche, qui peut être un autre palet tenu). Vrai si au moins un a été libéré.
+        /// </summary>
+        public bool ReleaseExitedStoppedPucks()
+        {
+            bool released = false;
+            foreach (var puck in _leaving)
+            {
+                if (puck == null || puck.State != PuckState.Stopped) continue;
+                puck.SetState(PuckState.Free);
+                released = true;
+            }
+            return released;
+        }
 
         public PuckController Puck
         {
@@ -66,7 +94,10 @@ namespace Assets.Scripts.PlayerZones
         {
             if (!other.CompareTag("Puck")) return;
             var puck = other.GetComponent<PuckController>();
-            if (puck != null && !_pucks.Contains(puck)) _pucks.Add(puck);
+            if (puck == null) return;
+            // Rentré avant que sa sortie ne soit prise en compte : il est dans la zone, on annule la sortie
+            _leaving.Remove(puck);
+            if (!_pucks.Contains(puck)) _pucks.Add(puck);
         }
 
         protected virtual void OnTriggerExit(Collider other)
@@ -74,7 +105,7 @@ namespace Assets.Scripts.PlayerZones
             if (!other.CompareTag("Puck")) return;
             var puck = other.GetComponent<PuckController>();
             if (puck == null || !_pucks.Contains(puck)) return;
-            PuckExitedFlag = true;
+            _leaving.Add(puck);
             StartCoroutine(DisablePuck(puck));
         }
 
@@ -82,14 +113,14 @@ namespace Assets.Scripts.PlayerZones
         IEnumerator DisablePuck(PuckController puck)
         {
             yield return null;
-            _pucks.Remove(puck);
-            PuckExitedFlag = false;
+            // Rentré entre-temps (OnTriggerEnter a annulé la sortie) : il reste dans la zone
+            if (_leaving.Remove(puck)) _pucks.Remove(puck);
         }
 
         void OnDisable()
         {
             _pucks.Clear();
-            PuckExitedFlag = false;
+            _leaving.Clear();
         }
     }
 }

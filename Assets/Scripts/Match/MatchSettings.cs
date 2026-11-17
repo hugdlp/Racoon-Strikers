@@ -15,5 +15,7 @@ namespace Assets.Scripts.Match
         /// <summary>Nombre de bots ajoutés (dans la limite des places libres)</summary>
         public int BotCount = 1;
         public BotLevel BotLevel = BotLevel.Normal;
+        /// <summary>Mode « Test des objets » : pas de score ni de fin de manche, panneau pour se donner les objets</summary>
+        public bool ItemTest;
     }
 }

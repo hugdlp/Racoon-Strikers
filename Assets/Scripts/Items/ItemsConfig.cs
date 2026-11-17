@@ -12,15 +12,15 @@ namespace Assets.Scripts.Items
         [Label("Peut apparaître")] public bool enabled = true;
         [Tooltip("Chance relative d'être tiré (courant = 1, rare = 0.4, très rare = 0.15)")]
         [Tuning("Poids au tirage", 0f, 3f)] public float weight = 1f;
-        [Tooltip("Objet fort : l'équipe menée au score le tire plus souvent (rattrapage)")]
-        [Label("Objet fort (rattrapage)")] public bool strong;
+        [Tooltip("Puissance de l'objet pour le rattrapage : 1 = le plus fort (l'équipe menée le tire plus souvent), 0 = le plus faible (c'est plutôt l'équipe qui mène qui le tire)")]
+        [Tuning("Puissance (rattrapage)", 0f, 1f)] public float power = 0.5f;
     }
 
     /// <summary>Boisson énergisante : le joueur va plus vite (déplacement, dash, glissade) pendant quelques secondes</summary>
     [Serializable]
     public class EnergyDrinkSettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new();
+        [Label("Tirage")] public ItemDrawSettings draw = new() { power = 0.8f };
         [Tooltip("Durée de l'effet. Boire pendant l'effet relance la durée (pas de cumul de vitesse)")]
         [Tuning("Durée (s)", 0.5f, 10f)] public float duration = 6f;
         [Tooltip("Multiplie la vitesse de déplacement (la charge reste aussi lente que d'habitude)")]
@@ -37,7 +37,7 @@ namespace Assets.Scripts.Items
     [Serializable]
     public class ChocolateSettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.4f };
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.4f, power = 1f };
         [Tooltip("Durée de l'effet. Manger pendant l'effet relance la durée ; prendre une boisson le remplace")]
         [Tuning("Durée (s)", 0.5f, 10f)] public float duration = 5f;
         [Tooltip("Multiplie la puissance des tirs (tap, charge, straff) : un tir chargé dépasse bien plus souvent la vitesse qui met KO")]
@@ -61,7 +61,7 @@ namespace Assets.Scripts.Items
     [Serializable]
     public class CanThrowerSettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 1f, strong = true };
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 1f, power = 0f };
         [Tuning("Vitesse de la conserve", 4f, 40f)] public float speed = 16f;
         [Tooltip("Distance max parcourue (par défaut : jusqu'au mur ou au premier adversaire)")]
         [Tuning("Portée", 2f, 60f)] public float range = 60f;
@@ -93,7 +93,7 @@ namespace Assets.Scripts.Items
     [Serializable]
     public class FirecrackerSettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.4f, strong = true };
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.4f, power = 0.4f };
         [Tooltip("Distance du point de chute devant le joueur (raccourcie par un mur)")]
         [Tuning("Portée", 1f, 12f)] public float range = 7f;
         [Tuning("Durée du vol (s)", 0.1f, 1.5f)] public float flightTime = 0.55f;
@@ -107,14 +107,16 @@ namespace Assets.Scripts.Items
         [Tuning("Durée du premier rebond (s)", 0.05f, 0.6f)] public float bounceTime = 0.16f;
         [Tooltip("Délai entre l'arrêt et l'explosion : le temps de s'écarter")]
         [Tuning("Mèche au sol (s)", 0f, 2f)] public float fuseTime = 0.4f;
-        [Tuning("Rayon de l'explosion", 0.3f, 4f)] public float radius = 1.5f;
+        [Tuning("Rayon de l'explosion", 0.3f, 4f)] public float radius = 1.725f;
         [Tooltip("Durée du KO des joueurs pris dans l'explosion (ils restent sur le terrain)")]
         [Tuning("KO (s)", 0f, 5f)] public float koTime = 1.5f;
         [Tooltip("Vitesse à laquelle un joueur au centre est repoussé (moitié au bord de la zone)")]
         [Tuning("Recul des joueurs", 0f, 20f)] public float knockbackSpeed = 8f;
         [Tuning("Durée du recul (s)", 0f, 1f)] public float knockbackTime = 0.3f;
-        [Tooltip("Vitesse donnée au palet soufflé (au-dessus de 18 il met KO)")]
-        [Tuning("Souffle sur le palet", 0f, 40f)] public float puckBlastSpeed = 20f;
+        [Tooltip("Vitesse donnée au palet soufflé au bord de l'explosion (au-dessus de 18 il met KO, mais le frottement l'y ramène en quelques centimètres)")]
+        [Tuning("Souffle sur le palet (bord)", 0f, 60f)] public float puckBlastSpeed = 20f;
+        [Tooltip("Vitesse donnée au palet au cœur de l'explosion : un vrai tir qui met KO (36 m/s ≈ 7 m dangereux, un tap part à ~27)")]
+        [Tuning("Souffle sur le palet (cœur)", 0f, 60f)] public float puckBlastCoreSpeed = 36f;
         public Color color = new(0.85f, 0.14f, 0.1f);
         [Tooltip("Couleur des bandes, des étincelles de la mèche et du cercle au sol de l'objet")]
         public Color accentColor = new(1f, 0.78f, 0.15f);
@@ -131,13 +133,57 @@ namespace Assets.Scripts.Items
     }
 
     /// <summary>
+    /// Batte de baseball : X = un seul coup, tout de suite, dans un arc devant le joueur. Ce qui est touché part tout droit
+    /// là où regarde le joueur, sans courbe : palet (tir qui met KO, ultra sous chocolat ; il garde sa vitesse s'il arrivait
+    /// plus vite), conserve renvoyée, pétard en flèche qui explose au premier contact, caddie envoyé, adversaire mis KO.
+    /// La batte est consommée, touché ou raté.
+    /// </summary>
+    [Serializable]
+    public class BatSettings
+    {
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.4f, power = 0.5f };
+        [Tooltip("Distance au centre du joueur jusqu'où la batte touche")]
+        [Tuning("Portée", 0.5f, 3f)] public float reach = 1.3f;
+        [Tooltip("Ouverture de l'arc devant le joueur (degrés)")]
+        [Tuning("Angle de l'arc (°)", 30f, 360f)] public float arcAngle = 160f;
+        [Tooltip("Durée pendant laquelle le coup touche ce qui entre dans l'arc (fenêtre pour parer)")]
+        [Tuning("Fenêtre du coup (s)", 0.02f, 0.5f)] public float activeTime = 0.15f;
+        [Tooltip("Straff, comme pour le tir : palet devant mais un peu trop loin (jusqu'à portée + cette distance), ou à côté / derrière dans la zone de straff : petit dash vers lui avant le coup")]
+        [Tuning("Straff : distance en plus", 0f, 2f)] public float lungeDistance = 0.6f;
+
+        [Header("Palet")]
+        [Tooltip("Vitesse du tir droit (au-dessus de 18 le palet met KO). Un palet qui arrive plus vite garde sa vitesse : parer un ultra renvoie un ultra")]
+        [Tuning("Vitesse du palet", 10f, 90f)] public float puckSpeed = 35f;
+        [Tooltip("Sous chocolat, le coup part à cette vitesse : au-delà de la vitesse d'un tir ultra (60), c'est un tir ultra")]
+        [Tuning("Vitesse sous chocolat", 10f, 120f)] public float chocolatePuckSpeed = 65f;
+
+        [Header("Objets")]
+        [Tooltip("Vitesse d'un pétard frappé : il file au ras du sol et explose au premier contact (joueur, mur, caddie)")]
+        [Tuning("Vitesse du pétard", 3f, 30f)] public float firecrackerSpeed = 14f;
+        [Tooltip("Un pétard frappé explose au plus tard après ce temps (sa mèche)")]
+        [Tuning("Mèche du pétard frappé (s)", 0.2f, 3f)] public float firecrackerFuse = 1f;
+        [Tooltip("Vitesse d'un caddie frappé (× la puissance du chocolat), comme envoyé par son pilote")]
+        [Tuning("Vitesse du caddie", 2f, 20f)] public float cartSpeed = 10.5f;
+
+        [Header("Adversaire touché")]
+        [Tuning("KO (s)", 0f, 5f)] public float koTime = 1f;
+        [Tooltip("Vitesse à laquelle l'adversaire touché est repoussé")]
+        [Tuning("Recul", 0f, 20f)] public float knockbackSpeed = 9f;
+        [Tuning("Durée du recul (s)", 0f, 1f)] public float knockbackTime = 0.25f;
+
+        public Color color = new(0.62f, 0.4f, 0.2f);
+        [Tooltip("Couleur de la poignée (ruban), du cercle au sol et de l'arc du coup")]
+        public Color accentColor = new(0.95f, 0.95f, 0.92f);
+    }
+
+    /// <summary>
     /// Palet leurre : X pose un palet en carton devant le joueur. Il se comporte comme le vrai (on le tire, il rebondit,
     /// il courbe) mais en low poly ; il ne marque pas, ne met pas KO, et se casse au bout de quelques coups de queue.
     /// </summary>
     [Serializable]
     public class DecoySettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.6f };
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.6f, power = 0.6f };
         [Tooltip("Nombre de coups de queue (tirs, dash-tirs) avant qu'il se casse ; il tremble à chaque coup")]
         [Tuning("Coups avant de casser", 1f, 6f)] public float hitsToBreak = 3f;
         [Tooltip("Distance devant le joueur où il est posé")]
@@ -151,73 +197,110 @@ namespace Assets.Scripts.Items
     }
 
     /// <summary>
-    /// Caddie : X le sort (poussé devant soi, plus lent), X le pose (bouclier). Le propriétaire le lance en dashant dedans.
-    /// Lancé, il enferme le premier adversaire touché ; le palet rebondit dessus ; un pétard qui tombe dedans y reste.
+    /// Caddie : une monture. X le sort et on le pilote ; X le lâche, tir ou dash l'envoie. N'importe qui peut monter sur un caddie
+    /// libre (X près de la poignée) ou le frapper (tir, dash). Envoyé, il enferme le premier adversaire touché et continue avec lui.
+    /// Il casse au bout de 3 coups de raton ou 3 coups de palet (un tir ultra le casse d'un coup).
     /// </summary>
     [Serializable]
     public class CartSettings
     {
-        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.6f, strong = true };
+        [Label("Tirage")] public ItemDrawSettings draw = new() { weight = 0.6f, power = 0.2f };
+        [Tooltip("Au-delà, les plus vieux caddies du terrain cassent quand un nouveau sort")]
+        [Tuning("Caddies max sur le terrain", 1f, 8f)] public float maxCarts = 3f;
+
+        [Header("Monture (piloter)")]
+        [Tooltip("Distance à la poignée (barre rouge) pour pouvoir monter dessus avec X")]
+        [Tuning("Portée pour monter", 0.2f, 1.5f)] public float mountReach = 0.6f;
+        [Tooltip("On ne monte pas sur un caddie qui roule plus vite que ça")]
+        [Tuning("Vitesse max pour monter", 0f, 10f)] public float mountMaxSpeed = 2f;
+        [Tooltip("Durée d'affichage des touches après être monté (s)")]
+        [Tuning("Aide des touches (s)", 0f, 10f)] public float hintTime = 4f;
+
+        [Header("Conduite (joueur qui pousse)")]
         [Tooltip("Vitesse de déplacement en le poussant (× vitesse normale)")]
-        [Tuning("Vitesse en poussant (×)", 0.3f, 1f)] public float pushSpeedFactor = 0.95f;
-        [Tooltip("Au-delà, il se pose tout seul")]
-        [Tuning("Poussé au plus (s)", 0.5f, 15f)] public float maxPushTime = 5f;
-        [Tooltip("Durée de vie une fois posé (bouclier)")]
-        [Tuning("Posé pendant (s)", 1f, 30f)] public float placedLifetime = 8f;
-        [Tooltip("Distance max entre le joueur et son caddie posé pour le lancer en dashant dedans")]
-        [Tuning("Portée pour le lancer", 0.5f, 3f)] public float launchReach = 1.6f;
-        [Tuning("Vitesse du caddie lancé", 2f, 25f)] public float launchSpeed = 10f;
-        [Tooltip("Distance max ; au bout il s'arrête et reste posé")]
-        [Tuning("Course du caddie lancé", 1f, 30f)] public float launchRange = 12f;
+        [Tuning("Vitesse en poussant (×)", 0.3f, 1.5f)] public float pushSpeedFactor = 1f;
+        [Tooltip("Vitesse de virage max en poussant (degrés par seconde)")]
+        [Tuning("Virage max (°/s)", 30f, 720f)] public float turnRate = 400f;
+        [Tooltip("Le joueur pilote le caddie : en virage il tourne autour d'un point devant lui (0 = sur lui-même, 0.75 = centre du caddie, qui pivote alors sur place)")]
+        [Tuning("Pivot du virage (devant le joueur)", 0f, 1.5f)] public float pivotDistance = 0.3f;
+        [Tooltip("Mise en vitesse (m/s²), modulée par les poussées de pied")]
+        [Tuning("Accélération", 0.5f, 30f)] public float acceleration = 22f;
+        [Tooltip("Perte de vitesse quand on ne pousse plus (m/s²) : petit = on glisse longtemps")]
+        [Tuning("Glisse (freinage)", 0f, 15f)] public float deceleration = 10f;
+        [Tooltip("Freinage quand on tire le stick vers l'arrière")]
+        [Tuning("Freinage volontaire", 0f, 30f)] public float braking = 18f;
+        [Tooltip("Le raccoon pousse le sol avec son pied : une poussée toutes les N secondes")]
+        [Tuning("Rythme des poussées de pied (s)", 0.15f, 1.5f)] public float kickPeriod = 0.45f;
+        [Tooltip("Rapidité à laquelle la dérive sur le côté disparaît en virage (m/s²) : petit = ça dérape")]
+        [Tuning("Adhérence latérale", 0f, 30f)] public float lateralGrip = 14f;
+        [Tooltip("En virage, part de l'élan qui ne suit pas le caddie et part en dérapage (0 = sur des rails, 1 = savonnette)")]
+        [Tuning("Dérapage en virage", 0f, 1f)] public float driftInTurns = 0.1f;
+
+        [Header("Envoyer et frapper")]
+        [Tooltip("Le pilote tire (ou dashe) : le caddie part droit devant à cette vitesse. Avec le freinage des roulettes, envoyé depuis ses cages il s'arrête vers le milieu du camp adverse")]
+        [Tuning("Vitesse envoyé par le pilote", 2f, 25f)] public float launchSpeed = 10.5f;
+        [Tooltip("Un tir dans le caddie (tap → charge max) l'envoie à cette vitesse, dans la direction où regarde le joueur")]
+        [Tuning("Tir dedans : vitesse min", 0f, 20f)] public float kickSpeedMin = 6f;
+        [Tuning("Tir dedans : vitesse max", 0f, 25f)] public float kickSpeedMax = 10f;
+        [Tooltip("Un dash dans le caddie l'envoie à cette vitesse")]
+        [Tuning("Dash dedans : vitesse", 0f, 20f)] public float dashKickSpeed = 8f;
+        [Tooltip("Distance (au bord du caddie) à laquelle un tir le touche")]
+        [Tuning("Portée d'un tir dedans", 0.2f, 2f)] public float kickReach = 0.9f;
+        [Tooltip("Rotation donnée par un coup excentré (le caddie garde son orientation, il tourne un peu selon où on le frappe)")]
+        [Tuning("Rotation d'un coup", 0f, 400f)] public float kickSpin = 90f;
+
+        [Header("Prison")]
+        [Tooltip("Envoyé au moins à cette vitesse, il enferme le premier adversaire touché et continue sa route avec lui")]
+        [Tuning("Vitesse pour enfermer", 0.5f, 15f)] public float trapMinSpeed = 3f;
+        [Tooltip("Vitesse gardée quand il ramasse quelqu'un")]
+        [Tuning("Élan gardé en enfermant (×)", 0.2f, 1f)] public float trapSlowFactor = 0.95f;
         [Tooltip("Temps enfermé dans le caddie (sans marteler)")]
         [Tuning("Prison (s)", 0.5f, 6f)] public float trapTime = 2f;
         [Tooltip("Temps gagné à chaque bouton pressé par le prisonnier")]
         [Tuning("Marteler : gain par appui (s)", 0f, 0.5f)] public float mashReduce = 0.12f;
-        [Header("Conduite (joueur qui pousse)")]
-        [Tooltip("Vitesse de virage max en poussant (degrés par seconde) : on tourne comme avec un vrai caddie")]
-        [Tuning("Virage max (°/s)", 30f, 720f)] public float turnRate = 280f;
-        [Tooltip("Le joueur pilote le caddie : en virage il tourne autour d'un point devant lui (0 = sur lui-même, 0.75 = centre du caddie, qui pivote alors sur place)")]
-        [Tuning("Pivot du virage (devant le joueur)", 0f, 1.5f)] public float pivotDistance = 0.75f;
-        [Tooltip("Mise en vitesse (m/s²), modulée par les poussées de pied")]
-        [Tuning("Accélération", 0.5f, 30f)] public float acceleration = 9f;
-        [Tooltip("Perte de vitesse quand on ne pousse plus (m/s²) : petit = on glisse longtemps")]
-        [Tuning("Glisse (freinage)", 0f, 15f)] public float deceleration = 4f;
-        [Tooltip("Freinage quand on tire le stick vers l'arrière")]
-        [Tuning("Freinage volontaire", 0f, 30f)] public float braking = 9f;
-        [Tooltip("Le raccoon pousse le sol avec son pied : une poussée toutes les N secondes")]
-        [Tuning("Rythme des poussées de pied (s)", 0.15f, 1.5f)] public float kickPeriod = 0.45f;
-        [Tooltip("Rapidité à laquelle la dérive sur le côté disparaît en virage (m/s²) : petit = ça dérape")]
-        [Tuning("Adhérence latérale", 0f, 30f)] public float lateralGrip = 5f;
-        [Tooltip("En virage, part de l'élan qui ne suit pas le caddie et part en dérapage (0 = sur des rails, 1 = savonnette)")]
-        [Tuning("Dérapage en virage", 0f, 1f)] public float driftInTurns = 0.3f;
+        [Tooltip("Le caddie tape un mur au moins à cette vitesse avec quelqu'un dedans : il est éjecté (comme par la conserve)")]
+        [Tuning("Mur : éjecte le prisonnier dès (m/s)", 0f, 10f)] public float crashEjectSpeed = 1.5f;
 
-        [Header("Roulettes (caddie touché)")]
+        [Header("Usure")]
+        [Tooltip("Coups de raton (tir, dash, envoi par le pilote) avant qu'il casse")]
+        [Tuning("Coups de raton avant de casser", 1f, 10f)] public float hitsToBreak = 3f;
+        [Tooltip("Un palet plus lent que ça ne l'abîme pas (pinch, palet qui traîne contre lui)")]
+        [Tuning("Palet : vitesse pour l'abîmer", 0f, 60f)] public float puckHitMinSpeed = 15f;
+        [Tooltip("Coups de palet avant qu'il casse (un tir ultra le casse d'un coup)")]
+        [Tuning("Coups de palet avant de casser", 1f, 10f)] public float puckHitsToBreak = 3f;
+
+        [Header("Roulettes")]
         [Tooltip("Part de la vitesse du palet transmise au caddie quand il le percute")]
         [Tuning("Élan donné par le palet", 0f, 1f)] public float puckImpulse = 0.25f;
-        [Tooltip("Vitesse max du caddie qui roule tout seul")]
-        [Tuning("Vitesse max en roulant", 0.5f, 20f)] public float maxRollSpeed = 6f;
-        [Tooltip("Rotation donnée par un coup excentré")]
+        [Tooltip("Vitesse max que le palet peut donner au caddie")]
+        [Tuning("Vitesse max donnée par le palet", 0.5f, 20f)] public float maxRollSpeed = 6f;
+        [Tooltip("Rotation donnée par un palet excentré")]
         [Tuning("Rotation donnée par le palet", 0f, 400f)] public float spinFactor = 120f;
-        [Tooltip("Ralentissement du caddie qui roule tout seul (m/s²)")]
-        [Tuning("Freinage des roulettes", 0.2f, 20f)] public float rollDeceleration = 4f;
-        [Tooltip("Vitesse gardée quand il rebondit sur un mur")]
-        [Tuning("Rebond sur les murs (×)", 0f, 1f)] public float wallBounce = 0.45f;
-        [Tooltip("Un joueur qui fonce dedans le pousse (part de sa vitesse)")]
+        [Tooltip("Ralentissement du caddie qui roule tout seul (m/s²) : la résistance des roulettes")]
+        [Tuning("Freinage des roulettes", 0.2f, 20f)] public float rollDeceleration = 5.2f;
+        [Tooltip("Vitesse gardée quand il tape un mur (petit = il s'arrête contre)")]
+        [Tuning("Rebond sur les murs (×)", 0f, 1f)] public float wallBounce = 0.2f;
+        [Tooltip("Un joueur qui marche dedans le pousse (part de sa vitesse)")]
         [Tuning("Poussé par les joueurs", 0f, 1.5f)] public float playerPush = 0.6f;
         [Tooltip("Vitesse gardée par le palet après avoir rebondi sur le caddie")]
         [Tuning("Palet ralenti (×)", 0.3f, 1f)] public float puckSlowFactor = 0.8f;
-        [Tooltip("Un tir ultra fait exploser le caddie et rebondit dessus, plus amorti qu'un mur")]
+        [Tooltip("Un tir ultra casse le caddie et rebondit dessus, plus amorti qu'un mur")]
         [Tuning("Tir ultra amorti (×)", 0.2f, 1f)] public float ultraPuckSlowFactor = 0.7f;
-        [Tooltip("Caddie touché par une conserve : il est éjecté (s'envole et disparaît)")]
+
+        [Header("Éjection par une conserve")]
         [Tuning("Éjection : distance", 0f, 12f)] public float ejectDistance = 5f;
         [Tuning("Éjection : hauteur", 0f, 5f)] public float ejectHeight = 1.6f;
         [Tuning("Éjection : durée (s)", 0.1f, 2f)] public float ejectTime = 0.6f;
+
+        [Header("Taille et couleurs")]
         [Tuning("Largeur", 0.3f, 1.5f)] public float width = 0.6f;
         [Tuning("Longueur", 0.3f, 2f)] public float length = 0.9f;
         [Tuning("Hauteur", 0.2f, 1.5f)] public float height = 0.55f;
         public Color color = new(0.75f, 0.78f, 0.82f);
         [Tooltip("Couleur de la poignée et du cercle au sol de l'objet")]
         public Color handleColor = new(0.9f, 0.2f, 0.25f);
+        [Tooltip("Flèche au-dessus de la poignée quand on peut monter")]
+        public Color mountArrowColor = new(1f, 0.85f, 0.2f);
     }
 
     /// <summary>
@@ -246,8 +329,12 @@ namespace Assets.Scripts.Items
         [Tuning("Distance max au point d'apparition", 1f, 6f)] public float spawnMaxDistance = 3.5f;
         [Tooltip("Les emplacements les plus loin du palet sont préférés")]
         [Tuning("Distance min au palet", 0f, 5f)] public float minDistanceToPuck = 2f;
-        [Tooltip("Rattrapage : poids des objets forts × (1 + bonus × retard au score)")]
-        [Tuning("Bonus de l'équipe menée", 0f, 3f)] public float catchUpBonus = 1f;
+        [Tooltip("Rattrapage : à l'écart max, le poids de l'objet le plus fort est multiplié par ce nombre pour l'équipe menée et celui du plus faible divisé par ce nombre (1 = pas de rattrapage)")]
+        [Tuning("Force du rattrapage (×)", 1f, 10f)] public float catchUpStrength = 4f;
+        [Tooltip("Écart de buts avec la meilleure équipe adverse à partir duquel le rattrapage est au maximum")]
+        [Tuning("Écart pour le rattrapage max (buts)", 1f, 5f)] public float catchUpGoals = 2f;
+        [Tooltip("L'équipe qui mène tire plus souvent les objets faibles (comme l'équipe menée tire les forts)")]
+        [Label("Le meneur tire des objets faibles")] public bool catchUpLeader = true;
 
         [Header("Ramassage")]
         [Tooltip("Distance au centre de l'objet à partir de laquelle un joueur le ramasse en passant dessus")]
@@ -276,6 +363,9 @@ namespace Assets.Scripts.Items
         [Header("Caddie")]
         public CartSettings cart = new();
 
+        [Header("Batte de baseball")]
+        public BatSettings bat = new();
+
         /// <summary>Réglages de tirage d'un objet</summary>
         public ItemDrawSettings DrawSettings(ItemKind kind) => kind switch
         {
@@ -285,6 +375,7 @@ namespace Assets.Scripts.Items
             ItemKind.Firecracker => firecracker.draw,
             ItemKind.Decoy => decoy.draw,
             ItemKind.Cart => cart.draw,
+            ItemKind.Bat => bat.draw,
             _ => null,
         };
 
@@ -297,6 +388,7 @@ namespace Assets.Scripts.Items
             ItemKind.Firecracker => firecracker.color,
             ItemKind.Decoy => decoy.color,
             ItemKind.Cart => cart.color,
+            ItemKind.Bat => bat.color,
             _ => Color.white,
         };
 
@@ -307,6 +399,7 @@ namespace Assets.Scripts.Items
             ItemKind.CanThrower => canThrower.labelColor,
             ItemKind.Firecracker => firecracker.accentColor,
             ItemKind.Cart => cart.handleColor,
+            ItemKind.Bat => bat.accentColor,
             _ => ColorOf(kind),
         };
 
@@ -318,6 +411,7 @@ namespace Assets.Scripts.Items
             ItemKind.Firecracker => "Pétard",
             ItemKind.Decoy => "Palet leurre",
             ItemKind.Cart => "Caddie",
+            ItemKind.Bat => "Batte de baseball",
             _ => "Aucun",
         };
 

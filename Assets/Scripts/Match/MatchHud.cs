@@ -78,6 +78,20 @@ namespace Assets.Scripts.Match
             }
             if (!_bound || match != _match) Bind(match);
 
+            // Test des objets : ni score ni fin de manche (chrono arrêté) ; le bandeau « TEST DES OBJETS » suffit
+            if (match.IsItemTest)
+            {
+                if (_shownTimer != int.MaxValue)
+                {
+                    foreach (var t in _teamTexts) if (t != null) t.text = "";
+                    ClearTexts();
+                    _shownTimer = int.MaxValue; // « déjà vidé » : ne pas réécrire à chaque frame (Bind / ClearTexts le remettent pour un vrai match)
+                }
+                ShowPoints(false);
+                SetMessage("");
+                return;
+            }
+
             var teams = match.Teams;
             for (int i = 0; i < teams.Count && i < _teamTexts.Count; i++)
             {

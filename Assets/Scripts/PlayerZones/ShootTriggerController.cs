@@ -49,13 +49,12 @@ namespace Assets.Scripts.PlayerZones
             _collider.radius = baseRadius;
         }
 
+        // Pas de puck.Reset() à la sortie : il libérait le palet quel que soit celui qui le tenait, donc la ShootZone
+        // d'un autre joueur (coéquipier, adversaire de l'autre côté de la ligne) qui s'éloigne ou qui rétrécit après
+        // un tir lâchait le palet arrêté par le porteur. Le porteur n'en a pas besoin : sa StopZone est au même centre
+        // et plus petite, le palet en sort d'abord et StopTriggerController / HandleChargeLogic le libèrent alors.
         protected override void OnTriggerExit(Collider other)
         {
-            // Le palet qui sort (il peut y en avoir deux : palet en carton)
-            if (other.CompareTag("Puck") && other.TryGetComponent<Assets.Scripts.Puck.PuckController>(out var puck))
-            {
-                puck.Reset();
-            }
             base.OnTriggerExit(other);
         }
     }

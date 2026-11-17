@@ -1,6 +1,8 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Assets.Scripts.Core;
+using Assets.Scripts.Match;
 using Assets.Scripts.Player;
 using Assets.Scripts.Puck;
 using UnityEngine;
@@ -35,8 +37,123 @@ namespace Assets.Scripts.Items
         private int _explodingFrame = -1;
         /// <summary>Caddie dans lequel il est tombé : il le suit (on peut l'envoyer avec)</summary>
         private CartObject _carrier;
+        /// <summary>Collider du caddie porteur : coupé quand une conserve l'éjecte (voir <see cref="CarrierGone"/>)</summary>
+        private Collider _carrierCollider;
         private bool _hadCarrier;
         private Transform _markerRoot;
+        /// <summary>Copie du matériau de l'éclair (sa couleur change à chaque frame) : détruite avec le pétard</summary>
+        private Material _flashMaterial;
+
+        /// <summary>Frappé à la batte : file tout droit au ras du sol et explose au premier contact ou à la fin de sa mèche</summary>
+        private bool _batted;
+        private float _batSpeed;
+        private float _batUntil;
+        private const float BattedHeight = 0.3f;
+        private const float BattedProbeRadius = 0.12f;
+        private const float BattedPlayerRadius = 0.4f;
+
+        /// <summary>Joueur à qui appartient le pétard (le lanceur, ou celui qui l'a frappé à la batte)</summary>
+        public PlayerController Thrower => _thrower;
+
+        /// <summary>Position du pétard (modèle), en vol ou au sol</summary>
+        public Vector3 Position => _model != null ? _model.position : transform.position;
+
+        /// <summary>
+        /// Peut être frappé par une batte : pas encore en train d'exploser, et pas posé dans un caddie
+        /// (c'est alors le caddie qui est frappé, le pétard le suit)
+        /// </summary>
+        public bool CanBeBatted => !_exploded && _explodingFrame < 0 && !(_hadCarrier && !CarrierGone(_carrier, _carrierCollider));
+
+        /// <summary>
+        /// Coup de batte : le pétard part en flèche dans <paramref name="direction"/> et explose au premier joueur, mur ou caddie
+        /// touché, ou au bout de <paramref name="fuse"/> secondes. Il appartient au frappeur (palet soufflé à son nom).
+        /// </summary>
+        public void Bat(PlayerController batter, Vector3 direction, float speed, float fuse)
+        {
+            if (!CanBeBatted) return;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return;
+            _thrower = batter;
+            _direction = direction.normalized;
+            _batted = true;
+            _batSpeed = speed;
+            _batUntil = Time.time + fuse;
+            _hadCarrier = false;
+            _carrier = null;
+            _carrierCollider = null;
+            if (_sparks == null) _sparks = CreateSparks(_model, _settings.accentColor);
+            Vector3 position = Position;
+            _model.position = new Vector3(position.x, BattedHeight, position.z);
+            _landing = new Vector3(position.x, 0f, position.z);
+            _markerRoot.position = _landing + Vector3.up * 0.03f;
+        }
+
+        /// <summary>En flèche après un coup de batte : avance, et s'arrête (pour exploser) au premier obstacle</summary>
+        private void UpdateBatted()
+        {
+            Vector3 from = new Vector3(_model.position.x, BattedHeight, _model.position.z);
+            float step = _batSpeed * Time.deltaTime;
+            Vector3 to = from + _direction * step;
+            bool stop = false;
+
+            // Mur ou caddie sur ce pas
+            if (Physics.SphereCast(from, BattedProbeRadius, _direction, out var wallHit, step, CanProjectile.WallMask, QueryTriggerInteraction.Ignore))
+            {
+                to = from + _direction * wallHit.distance;
+                stop = true;
+            }
+            // Joueur sur le trajet (sauf le frappeur, juste à côté au départ)
+            foreach (var player in PlayerController.All)
+            {
+                if (player == _thrower || player.IsEjected) continue;
+                Vector3 p = player.transform.position;
+                p.y = BattedHeight;
+                Vector3 segment = to - from;
+                float t = segment.sqrMagnitude > 0f ? Mathf.Clamp01(Vector3.Dot(p - from, segment) / segment.sqrMagnitude) : 0f;
+                if (Vector3.Distance(p, from + segment * t) > BattedPlayerRadius) continue;
+                to = from + segment * t;
+                stop = true;
+            }
+
+            _model.position = to;
+            _model.rotation = Quaternion.AngleAxis(Time.time * 1080f, Vector3.Cross(Vector3.up, _direction)) * Quaternion.LookRotation(_direction) * Quaternion.Euler(90f, 0f, 0f);
+            _landing = new Vector3(to.x, 0f, to.z);
+            _markerRoot.position = _landing + Vector3.up * 0.03f;
+
+            if (stop || Time.time >= _batUntil)
+            {
+                // Même chemin que la mèche au sol : hitstop éventuel, puis explosion dès que le temps repart
+                _explodingFrame = Time.frameCount;
+                GameEvents.RaiseItemExploding(ItemKind.Firecracker, _landing);
+            }
+        }
+
+        /// <summary>Pétards en vol ou au sol (pas encore partis) : retirés par <see cref="ClearAll"/> à la remise à zéro</summary>
+        public static readonly List<FirecrackerProjectile> All = new();
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        void OnDestroy()
+        {
+            if (_flashMaterial != null) Destroy(_flashMaterial);
+        }
+
+        /// <summary>
+        /// Nouveau match, R du mode test : les pétards lancés disparaissent sans exploser (pas d'ItemExploding / ItemExploded),
+        /// sinon ils mettent KO les joueurs qu'on vient de replacer.
+        /// </summary>
+        public static void ClearAll()
+        {
+            foreach (var projectile in All.ToArray())
+            {
+                if (projectile == null) continue;
+                // Destroy est différé à la fin de la frame : désactivé tout de suite, il ne peut plus exploser dans son Update
+                projectile.gameObject.SetActive(false);
+                Destroy(projectile.gameObject);
+            }
+            All.Clear();
+        }
 
         public static FirecrackerProjectile Launch(PlayerController thrower, Vector3 direction, FirecrackerSettings settings)
         {
@@ -59,6 +176,8 @@ namespace Assets.Scripts.Items
             impact.y = 0f;
 
             var go = new GameObject("Pétard lancé");
+            // Enfant de l'arène, comme le caddie : il disparaît avec elle (retour au menu)
+            if (MatchController.Instance != null) go.transform.SetParent(MatchController.Instance.transform, true);
             go.transform.position = start;
             var projectile = go.AddComponent<FirecrackerProjectile>();
             projectile._thrower = thrower;
@@ -86,8 +205,15 @@ namespace Assets.Scripts.Items
             if (_exploded) return;
             float age = Time.time - _launchTime;
 
+            if (_batted)
+            {
+                if (_explodingFrame < 0 && Time.deltaTime > 0f) UpdateBatted();
+                if (_explodingFrame >= 0 && Time.frameCount > _explodingFrame && Time.timeScale > 0f) Explode();
+                return;
+            }
+
             // Dans un caddie : il suit le caddie (lancé ou poussé) ; caddie détruit : il reste où il est
-            if (_hadCarrier && _carrier != null)
+            if (_hadCarrier && !CarrierGone(_carrier, _carrierCollider))
             {
                 _landing = new Vector3(_carrier.transform.position.x, 0f, _carrier.transform.position.z);
                 _model.position = _carrier.transform.position + Vector3.up * 0.25f;
@@ -95,9 +221,14 @@ namespace Assets.Scripts.Items
             }
             else if (_hadCarrier)
             {
-                // Le caddie a disparu (éjecté, renversé) : le pétard retombe au sol là où il était
+                // Le caddie a disparu (éjecté, renversé) : le pétard retombe au sol là où il était.
+                // Éjecté par une conserve, il s'envole sur plusieurs mètres (par-dessus les murs) : on ne le suit pas,
+                // le pétard reste à la dernière position du caddie avant le coup (le cercle ne ment pas)
                 _hadCarrier = false;
+                _carrier = null;
+                _carrierCollider = null;
                 _model.position = _landing + Vector3.up * GroundHeight;
+                _model.rotation = Quaternion.LookRotation(_direction) * Quaternion.Euler(90f, 0f, 0f);
             }
 
             if (_landTime < 0f && _bounce < 0)
@@ -150,8 +281,11 @@ namespace Assets.Scripts.Items
             // Tombé dans un caddie : il y reste
             foreach (var cart in CartObject.All)
             {
-                if (cart == null || !cart.Contains(ground)) continue;
+                // Pas dans un caddie éjecté qui vole au-dessus de lui (Contains ignore la hauteur)
+                var cartCollider = cart != null ? cart.GetComponent<BoxCollider>() : null;
+                if (CarrierGone(cart, cartCollider) || !cart.Contains(ground)) continue;
                 _carrier = cart;
+                _carrierCollider = cartCollider;
                 _hadCarrier = true;
                 _bounce = -1;
                 _landTime = Time.time;
@@ -175,6 +309,13 @@ namespace Assets.Scripts.Items
             _model.position = _landing + Vector3.up * GroundHeight;
             _model.rotation = Quaternion.LookRotation(_direction) * Quaternion.Euler(90f, 0f, 0f);
         }
+
+        /// <summary>
+        /// Caddie détruit, ou éjecté par une conserve (il s'envole puis disparaît). CartObject n'expose pas son état :
+        /// son BoxCollider n'est coupé que par l'éjection (CartObject.EjectBy), c'est ce qu'on teste.
+        /// </summary>
+        private static bool CarrierGone(CartObject cart, Collider cartCollider) =>
+            cart == null || cartCollider == null || !cartCollider.enabled;
 
         private void Explode()
         {
@@ -201,7 +342,9 @@ namespace Assets.Scripts.Items
                 offset.y = 0f;
                 if (offset.magnitude > radius + 0.2f) continue;
                 Vector3 away = offset.magnitude > 0.05f ? offset.normalized : _direction;
-                puck.ApplyBlast(away * _settings.puckBlastSpeed, thrower != null ? thrower.BodyCollider : null);
+                // Plus le palet est au cœur de l'explosion, plus il part vite : au centre, c'est un vrai tir qui met KO
+                float blast = Mathf.Lerp(_settings.puckBlastCoreSpeed, _settings.puckBlastSpeed, Mathf.Clamp01(offset.magnitude / radius));
+                puck.ApplyBlast(away * blast, thrower != null ? thrower.BodyCollider : null);
             }
 
             // Les caddies dans la zone sont détruits
@@ -229,7 +372,9 @@ namespace Assets.Scripts.Items
             flash.transform.SetParent(transform, false);
             flash.transform.position = center + Vector3.up * 0.1f;
             var flashRenderer = flash.GetComponent<Renderer>();
-            flashRenderer.sharedMaterial = new Material(ItemVisuals.LineMaterial);
+            // Copie propre à cette explosion (sa couleur change à chaque frame), détruite dans OnDestroy
+            _flashMaterial = new Material(ItemVisuals.LineMaterial);
+            flashRenderer.sharedMaterial = _flashMaterial;
             flashRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             var ringRoot = new GameObject("Onde").transform;
@@ -243,7 +388,7 @@ namespace Assets.Scripts.Items
                 float u = t / duration;
                 float size = Mathf.Lerp(0.4f, 2f, Mathf.Sqrt(u)) * radius;
                 flash.transform.localScale = new Vector3(size, 0.25f, size);
-                flashRenderer.sharedMaterial.color = ItemVisuals.WithAlpha(Color.Lerp(Color.white, _settings.accentColor, u), 0.8f * (1f - u));
+                _flashMaterial.color = ItemVisuals.WithAlpha(Color.Lerp(Color.white, _settings.accentColor, u), 0.8f * (1f - u));
                 ItemVisuals.SetArc(ring, radius * Mathf.Lerp(0.6f, 1.25f, u), 1f);
                 ring.startColor = ring.endColor = ItemVisuals.WithAlpha(_settings.accentColor, 1f - u);
                 yield return null;

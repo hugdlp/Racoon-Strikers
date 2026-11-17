@@ -39,7 +39,7 @@ namespace Assets.Scripts.Match
         public ArenaDefinition Current { get; private set; }
 
         /// <summary>Arène jouable déjà posée dans la scène (remplie et avec son MatchController), ou null</summary>
-        public static ArenaDefinition FindPlacedArena() => FindObjectsByType<ArenaDefinition>(FindObjectsSortMode.None)
+        public static ArenaDefinition FindPlacedArena() => FindObjectsByType<ArenaDefinition>()
             .FirstOrDefault(a => !a.IsEmpty && a.GetComponent<MatchController>() != null);
 
         void Awake()

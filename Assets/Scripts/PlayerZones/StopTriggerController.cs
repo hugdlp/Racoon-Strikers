@@ -20,9 +20,9 @@ namespace Assets.Scripts.PlayerZones
 
         void Update()
         {
-            if (_puckController == null) return;
-            //disable stop 
-            if (_puckController.State == PuckState.Stopped && PuckExitedFlag) _puckController.SetState(PuckState.Free);
+            // Un palet arrêté qui sort de la zone redevient libre. Seulement celui qui sort : le palet le plus proche
+            // peut être un autre palet, tenu au centre (la sortie du palet en carton ne doit pas libérer le vrai)
+            ReleaseExitedStoppedPucks();
         }
 
         protected override void OnTriggerEnter(Collider other)

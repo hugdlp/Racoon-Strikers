@@ -214,6 +214,20 @@ namespace Assets.Scripts.Puck
         private void OnCollisionEnter(Collision collision)
         {
             if (_rb.isKinematic) return;
+            // Tir ultra qui percute un joueur non ignoré au départ (collider coupé pendant une éjection, réapparu ou arrivé
+            // en cours d'ultra ; un collider désactivé perd son IgnoreCollision) : on l'ignore maintenant et on annule la
+            // déviation du solveur, l'ultra traverse les joueurs. CheckUltraContacts gère l'éjection.
+            if (IsUltra && _bodyCollider != null)
+            {
+                var hitPlayer = collision.collider.GetComponentInParent<PlayerController>();
+                if (hitPlayer != null && hitPlayer.BodyCollider == collision.collider)
+                {
+                    Physics.IgnoreCollision(_bodyCollider, collision.collider, true);
+                    if (!_ignoredPlayers.Contains(collision.collider)) _ignoredPlayers.Add(collision.collider);
+                    _rb.linearVelocity = _lastFrameVelocity;
+                    return;
+                }
+            }
             _state = PuckState.Free;
             var contact = collision.contacts[0];
             float impactSpeed = _lastFrameVelocity.magnitude;
@@ -254,11 +268,76 @@ namespace Assets.Scripts.Puck
             _ignoreHitEndTime = Time.time + 0.1f;
         }
 
+        /// <summary>
+        /// Coup de batte : le palet part tout droit (pas de courbe) dans <paramref name="direction"/>, à <paramref name="speed"/>
+        /// ou à sa vitesse d'arrivée si elle est plus grande (parer un tir ultra renvoie un ultra). Compté comme un tir du frappeur
+        /// (but, KO, palet en carton qui casse). Marche aussi sur un palet arrêté par un adversaire qui charge (on le lui vole).
+        /// </summary>
+        public bool BatHit(PlayerController batter, Vector3 direction, float speed)
+        {
+            if (_rb.isKinematic || batter == null) return false;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return false;
+            speed = Mathf.Max(speed, _rb.linearVelocity.magnitude, _lastFrameVelocity.magnitude);
+            // Un ultra paré change de propriétaire : on le termine, il repart ultra au nom du frappeur.
+            // La friction l'a ralenti depuis le tir (65 → ~55 m/s à l'autre bout du terrain) : on le remonte au seuil de l'ultra
+            if (IsUltra)
+            {
+                EndUltra();
+                if (!IsDecoy) speed = Mathf.Max(speed, ultraShotSpeed + 1f);
+            }
+            _state = PuckState.Free;
+            _rb.linearVelocity = direction.normalized * speed;
+            _lastFrameVelocity = _rb.linearVelocity;
+            _lastHitStriker = batter.BodyCollider;
+            _ignoreHitEndTime = Time.time + 0.1f;
+            // Le dernier joueur qui l'a arrêté (celui qui le tenait en chargeant) ne le rattrape pas dans la foulée :
+            // il le re-stopperait à la frame suivante (CanBeStopBy est refusé à ce même joueur pendant la fenêtre)
+            _ignoreStopEndTime = Time.time + 0.3f;
+            // Palet frappé à côté ou derrière le joueur : il repart à travers lui. Sans ça, il rebondit sur son corps
+            // ou le joueur le « pince » (PinchPuck le relance à la vitesse min dans son axe)
+            _batterImmune = batter.BodyCollider;
+            _batterImmuneUntil = Time.time + BatterImmuneTime;
+            if (_bodyCollider != null && _batterImmune != null && _batterImmune.enabled)
+            {
+                Physics.IgnoreCollision(_bodyCollider, _batterImmune, true);
+                if (_restoreBatterCoroutine != null) StopCoroutine(_restoreBatterCoroutine);
+                _restoreBatterCoroutine = StartCoroutine(RestoreBatterCollision(_batterImmune));
+            }
+            GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Shoot, batter.BodyCollider, 1f));
+            if (!IsDecoy && speed >= ultraShotSpeed) StartUltra(batter.BodyCollider);
+            return true;
+        }
+
+        private const float BatterImmuneTime = 0.25f;
+        private Collider _batterImmune;
+        private float _batterImmuneUntil;
+        private Coroutine _restoreBatterCoroutine;
+
+        /// <summary>Le frappeur à la batte ne touche pas le palet qu'il vient d'envoyer, le temps qu'il s'éloigne</summary>
+        private bool IsBatterImmune(Collider col) => col != null && col == _batterImmune && Time.time < _batterImmuneUntil;
+
+        private IEnumerator RestoreBatterCollision(Collider batter)
+        {
+            yield return new WaitForSeconds(BatterImmuneTime);
+            _restoreBatterCoroutine = null;
+            if (batter == null || _bodyCollider == null) yield break;
+            // Parti en ultra : c'est la fin de l'ultra qui rétablira la collision (il ignore déjà tous les joueurs)
+            if (IsUltra)
+            {
+                if (!_ignoredPlayers.Contains(batter)) _ignoredPlayers.Add(batter);
+                yield break;
+            }
+            // Collider coupé entre-temps (frappeur éjecté) : Unity refuse la paire (erreur), elle sera neuve au réveil
+            if (batter.enabled && batter.gameObject.activeInHierarchy) Physics.IgnoreCollision(_bodyCollider, batter, false);
+        }
+
         /// <summary>Ralentit le palet au prochain pas physique (après le rebond qu'il calcule lui-même) : caddie</summary>
         public void SlowNextStep(float factor) => _pendingSlow = Mathf.Min(_pendingSlow, Mathf.Clamp01(factor));
 
         public bool CanBeStopBy(Collider col)
         {
+            if (IsBatterImmune(col)) return false;
             if (col == _lastStopStriker && Time.time < _ignoreStopEndTime) return false;
             _lastStopStriker = col;
             _ignoreStopEndTime = Time.time + 0.2f;
@@ -266,7 +345,7 @@ namespace Assets.Scripts.Puck
         }
         public void PinchPuck(Collider playerCol)
         {
-            if (_rb.isKinematic || IsUltra) return;
+            if (_rb.isKinematic || IsUltra || IsBatterImmune(playerCol)) return;
             var playerTransform = playerCol.transform;
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
@@ -386,13 +465,17 @@ namespace Assets.Scripts.Puck
             var body = GetComponent<Collider>();
             float radius = body != null ? Mathf.Min(body.bounds.extents.x, body.bounds.extents.z) : 0.1f;
 
+            // État local : comme OnCollisionEnter, un rebond fait passer le palet en Free (fin de la courbe du tir)
+            // sans toucher au vrai _state
+            var state = _rb.isKinematic ? PuckState.Free : _state;
+
             for (int i = 0; i < steps; i++)
             {
                 if (velocity.magnitude > minSpeed) velocity *= friction;
-                else if (_state == PuckState.Free && velocity.sqrMagnitude > 0.0001f) velocity = velocity.normalized * minSpeed;
+                else if (state == PuckState.Free && velocity.sqrMagnitude > 0.0001f) velocity = velocity.normalized * minSpeed;
 
-                if (_state == PuckState.Stopped) velocity = Vector3.Lerp(velocity, Vector3.zero, dt * stopBrake);
-                else if (_state == PuckState.Swerving)
+                if (state == PuckState.Stopped) velocity = Vector3.Lerp(velocity, Vector3.zero, dt * stopBrake);
+                else if (state == PuckState.Swerving)
                 {
                     float mag = velocity.magnitude;
                     velocity = Vector3.Lerp(velocity, _targetVelocity, swerveStrength * dt * mag / 4.0f).normalized * mag;
@@ -400,7 +483,12 @@ namespace Assets.Scripts.Puck
 
                 Vector3 move = velocity * dt;
                 if (move.sqrMagnitude > 0f && Physics.SphereCast(pos, radius, move.normalized, out var hit, move.magnitude, wallMask, QueryTriggerInteraction.Ignore))
+                {
                     velocity = Vector3.Reflect(velocity, new Vector3(hit.normal.x, 0f, hit.normal.z).normalized);
+                    // Comme HandleWallReflection : le palet repart au moins à la vitesse min
+                    velocity = velocity.normalized * Mathf.Max(velocity.magnitude, minSpeed);
+                    state = PuckState.Free;
+                }
                 else pos += move;
                 points.Add(pos);
             }
@@ -456,7 +544,9 @@ namespace Assets.Scripts.Puck
             foreach (var player in PlayerController.All)
             {
                 var body = player.BodyCollider;
-                if (body == null || _bodyCollider == null) continue;
+                // Collider coupé (joueur éjecté / hors jeu) : Unity refuse la paire et l'oublierait au réveil,
+                // OnCollisionEnter le rattrape s'il réapparaît pendant l'ultra
+                if (body == null || _bodyCollider == null || !body.enabled || !body.gameObject.activeInHierarchy) continue;
                 Physics.IgnoreCollision(_bodyCollider, body, true);
                 _ignoredPlayers.Add(body);
             }
@@ -465,8 +555,11 @@ namespace Assets.Scripts.Puck
 
         private void EndUltra()
         {
+            // Un collider coupé entre-temps (victime de l'ultra en plein envol) a déjà perdu l'état ignoré : rien à rétablir,
+            // et l'appel sur un collider désactivé loggue une erreur
             foreach (var body in _ignoredPlayers)
-                if (body != null && _bodyCollider != null) Physics.IgnoreCollision(_bodyCollider, body, false);
+                if (body != null && _bodyCollider != null && body.enabled && body.gameObject.activeInHierarchy)
+                    Physics.IgnoreCollision(_bodyCollider, body, false);
             _ignoredPlayers.Clear();
             IsUltra = false;
         }
@@ -514,7 +607,9 @@ namespace Assets.Scripts.Puck
             if (_rb.isKinematic) return; // palet figé : les joueurs ne peuvent pas le stopper / libérer
             if (IsUltra && newState == PuckState.Stopped) return; // un tir ultra ne s'arrête pas
             bool justStopped = newState == PuckState.Stopped && _state != PuckState.Stopped;
+            bool released = _state == PuckState.Stopped && newState == PuckState.Free;
             _state = newState;
+            if (released) RelaunchIfStill();
 
             // Plusieurs joueurs qui chargent autour du palet le font alterner Stopped/Free à chaque frame : une notification max par 0.3s
             if (justStopped && Time.time > _lastStopEventTime + 0.3f)
@@ -526,7 +621,21 @@ namespace Assets.Scripts.Puck
 
         public void Reset()
         {
-            if (_state == PuckState.Stopped) _state = PuckState.Free;
+            if (_state != PuckState.Stopped) return;
+            _state = PuckState.Free;
+            RelaunchIfStill();
+        }
+
+        /// <summary>
+        /// Palet libéré après un arrêt long (le freinage l'a mis à zéro) : sans direction, ApplyFriction ne peut pas lui
+        /// rendre la vitesse min et il resterait immobile pour toujours (joueur tenant le palet éjecté / enfermé).
+        /// On le relance au hasard, comme à l'engagement. Un palet qui bouge encore garde sa direction (ApplyFriction).
+        /// </summary>
+        private void RelaunchIfStill()
+        {
+            if (_rb.isKinematic || _rb.linearVelocity.sqrMagnitude > 1e-6f) return;
+            Vector2 rd = Random.insideUnitCircle.normalized;
+            _rb.linearVelocity = new Vector3(rd.x, 0, rd.y) * minSpeed;
         }
 
         public void LaunchRandomly()
@@ -539,6 +648,8 @@ namespace Assets.Scripts.Puck
             _rb.isKinematic = false;
             _state = PuckState.Free;
             yield return null;
+            // Refigé entre-temps (but, nouvelle mise en jeu) : rien à lancer
+            if (_rb.isKinematic) yield break;
             Vector2 rd = Random.insideUnitCircle.normalized;
             _rb.linearVelocity = new Vector3(rd.x, 0, rd.y) * minSpeed;
         }
@@ -558,6 +669,11 @@ namespace Assets.Scripts.Puck
         {
             Freeze();
             transform.position = Vector3.zero;
+            // Nouvelle mise en jeu : le frappeur de la manche d'avant ne doit pas marquer avec un palet que personne n'a
+            // touché (en FFA un palet sans frappeur ne donne de point à personne). Pas dans Freeze : OnGoal lit LastStriker
+            // juste avant de figer, et Freeze sert aussi ailleurs.
+            _lastHitStriker = null;
+            _lastStopStriker = null;
         }
 
         /// <summary>Replace le palet immobile (kinematic) à une position, en attente de LaunchRandomly</summary>

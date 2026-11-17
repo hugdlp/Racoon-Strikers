@@ -70,6 +70,8 @@ namespace Assets.Scripts.Match
         public int HumansExpected => _settings?.HumanCount ?? 0;
         /// <summary>Réglages des bots : niveau choisi dans le menu, sinon celui du mode</summary>
         public BotDifficulty Difficulty => _difficulty != null ? _difficulty : _mode.ResolveBotDifficulty();
+        /// <summary>Mode « Test des objets » : pas de score, pas de fin de manche (un but remet juste le palet au centre)</summary>
+        public bool IsItemTest => _settings != null && _settings.ItemTest;
 
         void Awake()
         {
@@ -106,6 +108,13 @@ namespace Assets.Scripts.Match
             _items = GetComponent<ItemSpawner>();
             if (_items == null) _items = gameObject.AddComponent<ItemSpawner>();
             _items.Initialize(this, _arena);
+
+            if (IsItemTest)
+            {
+                var test = GetComponent<ItemTestController>();
+                if (test == null) test = gameObject.AddComponent<ItemTestController>();
+                test.Initialize(this);
+            }
         }
 
         void Start()
@@ -141,7 +150,8 @@ namespace Assets.Scripts.Match
 
         void Update()
         {
-            if (_phase == MatchPhase.Playing && _mode.winCondition == WinCondition.TimeLimit && !_suddenDeath)
+            SyncPlayerInputs();
+            if (_phase == MatchPhase.Playing && _mode.winCondition == WinCondition.TimeLimit && !_suddenDeath && !IsItemTest)
             {
                 _timeLeft -= Time.deltaTime;
                 if (_timeLeft <= 0)
@@ -170,6 +180,36 @@ namespace Assets.Scripts.Match
         #endregion
 
         #region Joueurs et bots
+        private int _knownInputCount = -1;
+
+        /// <summary>
+        /// Humains qui rejoignent ou partent en cours de match. Le PlayerInputManager de la scène notifie en « Send Messages » :
+        /// son événement C# onPlayerJoined n'est pas levé, un 2e humain qui appuie sur un bouton n'était jamais mis dans une équipe.
+        /// On compare donc PlayerInput.all d'une image à l'autre (OnPlayerJoined ignore ceux déjà placés).
+        /// </summary>
+        private void SyncPlayerInputs()
+        {
+            int count = PlayerInput.all.Count;
+            if (count == _knownInputCount) return;
+            _knownInputCount = count;
+            foreach (var input in PlayerInput.all.ToList()) OnPlayerJoined(input);
+            // Partis (manette retirée, objet détruit) : leur place se libère
+            foreach (var team in _teams)
+            {
+                foreach (var player in team.Players.ToList())
+                {
+                    if (player != null && player.IsBot) continue;
+                    var input = player != null ? player.GetComponent<PlayerInput>() : null;
+                    if (player == null || input == null || !PlayerInput.all.Contains(input))
+                    {
+                        if (input != null) OnPlayerLeft(input);
+                        else team.Players.Remove(player);
+                    }
+                }
+            }
+            UpdateJoining();
+        }
+
         private void OnPlayerJoined(PlayerInput input)
         {
             var player = input.GetComponent<PlayerController>();
@@ -355,9 +395,8 @@ namespace Assets.Scripts.Match
         /// <summary>Appelé par GoalTriggerNotifier quand un palet entre dans un but</summary>
         public void OnGoal(Collider goalCollider, PuckController scoredPuck)
         {
-            if (_phase != MatchPhase.Playing) return;
-
-            // Palet en carton (leurre) : il disparaît, pas de point
+            // Palet en carton (leurre) : il disparaît, pas de point. Testé avant la phase : un leurre ne marque jamais,
+            // et s'il entrait pendant une pause ou un engagement il resterait coincé dans le filet (le trigger ne se redéclenche pas)
             if (scoredPuck != null && scoredPuck.IsDecoy)
             {
                 var cardboard = scoredPuck.GetComponent<CardboardPuck>();
@@ -365,8 +404,19 @@ namespace Assets.Scripts.Match
                 return;
             }
 
+            if (_phase != MatchPhase.Playing) return;
+
             var conceding = _teams.FirstOrDefault(t => t.Goal == goalCollider);
             if (conceding == null) return; // but non utilisé par ce mode
+
+            // Test des objets : pas de point ni de pause, rien ne disparaît ; le palet revient juste au centre
+            if (IsItemTest)
+            {
+                scoredPuck.Freeze();
+                if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
+                _flowCoroutine = StartCoroutine(TestRelaunchRoutine(scoredPuck));
+                return;
+            }
 
             var scorer = scoredPuck.LastStriker != null ? scoredPuck.LastStriker.GetComponent<PlayerController>() : null;
             var scorerTeam = GetTeam(scorer);
@@ -397,6 +447,23 @@ namespace Assets.Scripts.Match
 
             if (isWinningGoal) EndMatch(scoring);
             else _flowCoroutine = StartCoroutine(GoalRoutine());
+        }
+
+        private IEnumerator TestRelaunchRoutine(PuckController scoredPuck)
+        {
+            yield return new WaitForSeconds(0.5f);
+            if (scoredPuck != null) scoredPuck.ResetPos(KickoffPosition);
+            yield return new WaitForSeconds(0.3f);
+            if (scoredPuck != null) scoredPuck.LaunchRandomly();
+            _flowCoroutine = null;
+        }
+
+        /// <summary>Test des objets : tout remettre à zéro (objets au sol, en main, caddies, cartons ; palet et joueurs à leur place)</summary>
+        public void ResetForItemTest()
+        {
+            if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
+            if (_items != null) _items.ResetForNewMatch();
+            _flowCoroutine = StartCoroutine(KickoffRoutine(true));
         }
 
         private IEnumerator GoalRoutine()

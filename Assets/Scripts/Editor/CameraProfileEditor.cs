@@ -19,7 +19,7 @@ namespace Assets.Scripts.EditorTools
             {
                 if (GUILayout.Button(new GUIContent("Reprendre la caméra de la scène", "Copie le point de vue et les réglages de la MatchCamera de la scène ouverte")))
                 {
-                    var camera = FindObjectOfType<MatchCamera>();
+                    var camera = FindAnyObjectByType<MatchCamera>();
                     if (camera == null) EditorUtility.DisplayDialog("Profil de caméra", "Pas de MatchCamera dans la scène ouverte.", "OK");
                     else
                     {
@@ -88,7 +88,7 @@ namespace Assets.Scripts.EditorTools
         /// <summary>Hors jeu : la caméra de la scène prend le point de vue du profil (vers le centre du monde) et ses réglages</summary>
         private static void ApplyToScene(CameraProfileData data)
         {
-            var matchCamera = FindObjectOfType<MatchCamera>();
+            var matchCamera = FindAnyObjectByType<MatchCamera>();
             if (matchCamera == null)
             {
                 EditorUtility.DisplayDialog("Profil de caméra", "Pas de MatchCamera dans la scène ouverte.", "OK");

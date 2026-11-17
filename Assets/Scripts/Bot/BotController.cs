@@ -24,7 +24,7 @@ namespace Assets.Scripts.Bot
         /// <summary>La conserve est lancée sur un adversaire à moins de cette distance, sans mur entre les deux</summary>
         private const float ThrowMaxDistance = 7f;
         /// <summary>Le caddie est lancé sur un adversaire à moins de cette distance droit devant</summary>
-        private const float CartLaunchDistance = 5f;
+        private const float CartLaunchDistance = 7f;
         /// <summary>Temps max pour se tourner vers la cible avant de lancer</summary>
         private const float ThrowTurnTime = 0.4f;
 
@@ -109,8 +109,17 @@ namespace Assets.Scripts.Bot
             // Pas de ReleaseShoot ici : il déclencherait un tir sur un objet en cours de désactivation
             _intent = Intent.Idle;
             _releaseDashTime = -1f;
-            _player.ClearInputs();
+            // Un lancer en préparation ne doit pas repartir à la réactivation (mode test, touche C)
+            _throwTarget = null;
+            // Annule aussi une charge en cours (sinon il resterait en Charging, palet bloqué)
+            _player.CancelCharge();
         }
+
+        /// <summary>
+        /// Le bot pilote un caddie : tir et dash l'enverraient droit devant (PlayerController.TryLaunchCart).
+        /// Seul TryUseItem décide alors de l'envoyer (adversaire droit devant) ou de le poser.
+        /// </summary>
+        private bool IsRidingCart => _player.Items != null && _player.Items.Cart != null && _player.Items.Cart.IsPushed;
 
         void Update()
         {
@@ -133,6 +142,9 @@ namespace Assets.Scripts.Bot
                 _player.SetMoveInput(Vector2.zero);
                 return;
             }
+
+            // Batte : se décide à chaque frame (la fenêtre du coup est courte), au rythme de ses réflexes
+            UpdateBat(puck);
 
             if (_intent == Intent.Aim)
             {
@@ -157,7 +169,8 @@ namespace Assets.Scripts.Bot
                 && (_intent == Intent.Attack || _intent == Intent.Defend || _intent == Intent.Fetch)
                 && _player.State == PlayerState.Default
                 && _player.ShootZoneHasPuck
-                && puck.Speed <= puck.EjectionSpeed)
+                && puck.Speed <= puck.EjectionSpeed
+                && !IsRidingCart)
             {
                 StartAim();
                 return;
@@ -299,24 +312,28 @@ namespace Assets.Scripts.Bot
             var items = _player.Items;
             if (items == null) return;
 
-            // Caddie poussé : le lancer (dash) sur un adversaire droit devant, sinon le poser assez vite devant son but
+            // Sur un caddie : l'envoyer (tir) sur un adversaire droit devant, sinon le lâcher assez vite devant son but (bouclier)
             if (items.Cart != null && items.Cart.IsPushed)
             {
                 if (OpponentAhead(me, CartLaunchDistance, 15f) && _player.State == PlayerState.Default)
                 {
-                    _player.PressDash();
-                    _releaseDashTime = Time.time + DashHoldTime;
+                    _player.PressShoot();
+                    _player.ReleaseShoot();
                 }
-                else if (Time.time - items.Cart.SpawnTime > 1.2f) items.PressItem();
+                else if (Time.time - items.Cart.MountTime > 1.2f) items.PressItem();
                 return;
             }
             if (!items.HasItem) return;
+            // Batte : décidée à chaque frame dans UpdateBat
+            if (items.Held == Assets.Scripts.Items.ItemKind.Bat) return;
 
             // Caddie en main : sorti en défense, quand le palet est encore loin
             if (items.Held == Assets.Scripts.Items.ItemKind.Cart)
             {
+                // TryUse et pas PressItem : près d'un caddie déjà posé, PressItem monterait dessus (priorité au caddie à portée)
+                // au lieu de sortir celui-ci, puis le reposerait 1.2 s plus tard, en boucle
                 if (_intent == Intent.Defend && Vector3.Distance(Flat(me, false), Flat(puckPos, false)) > 2f && Random.value < difficulty.itemUseChance)
-                    items.PressItem();
+                    items.TryUse();
                 return;
             }
 
@@ -356,6 +373,53 @@ namespace Assets.Scripts.Bot
             }
             if (Random.value > difficulty.itemUseChance) return;
             items.TryUse();
+        }
+
+        private float _nextBatRoll;
+
+        /// <summary>
+        /// Batte : frappe quand le palet est dans l'arc et que le coup partirait vers le but adverse (ou qu'il arrive
+        /// en mettant KO : parade), quand une conserve ou un pétard adverse y entre, ou qu'un adversaire est à portée.
+        /// Une tentative par temps de réaction ; réussie selon <see cref="BotDifficulty.itemUseChance"/>.
+        /// </summary>
+        private void UpdateBat(PuckController puck)
+        {
+            var items = _player.Items;
+            if (items == null || items.Held != Assets.Scripts.Items.ItemKind.Bat || Time.time < _nextBatRoll) return;
+            if (_player.State == PlayerState.KO || _player.IsTrapped) return;
+            var bat = Assets.Scripts.Items.ItemsTuningController.Config.bat;
+            Vector3 me = Flat(transform.position, false);
+            Vector3 forward = Flat(_player.Forward);
+            bool want = false;
+
+            Vector3 puckPos = Flat(puck.transform.position, false);
+            if (InBatArc(me, forward, puckPos, bat, 0.1f))
+            {
+                var team = _match != null ? _match.GetTeam(_player) : null;
+                bool towardGoal = Vector3.Dot(forward, Flat(ChooseTargetGoal(team, me) - me)) > 0.6f;
+                bool danger = puck.CanEject && Vector3.Dot(Flat(puck.Rb.linearVelocity, false), me - puckPos) > 0f;
+                want = towardGoal || danger;
+            }
+            foreach (var can in Assets.Scripts.Items.CanProjectile.All)
+                if (can != null && IsOpponent(can.Thrower) && InBatArc(me, forward, Flat(can.transform.position, false), bat, 0.5f)) want = true;
+            foreach (var firecracker in Assets.Scripts.Items.FirecrackerProjectile.All)
+                if (firecracker != null && firecracker.CanBeBatted && IsOpponent(firecracker.Thrower) && InBatArc(me, forward, Flat(firecracker.Position, false), bat, 0.2f)) want = true;
+            if (OpponentAhead(me, bat.reach * 0.9f, bat.arcAngle * 0.35f)) want = true;
+            if (!want) return;
+
+            _nextBatRoll = Time.time + difficulty.reactionTime;
+            if (Random.value > difficulty.itemUseChance) return;
+            items.TryUse();
+        }
+
+        private bool IsOpponent(PlayerController other) =>
+            other != null && other != _player && (other.TeamIndex < 0 || other.TeamIndex != _player.TeamIndex);
+
+        private static bool InBatArc(Vector3 me, Vector3 forward, Vector3 position, Assets.Scripts.Items.BatSettings bat, float extra)
+        {
+            Vector3 offset = position - me;
+            if (offset.magnitude > bat.reach * 0.95f + extra) return false;
+            return offset.magnitude < 0.3f || Vector3.Angle(forward, offset) <= bat.arcAngle * 0.45f;
         }
 
         /// <summary>
@@ -526,6 +590,8 @@ namespace Assets.Scripts.Bot
         private bool TryDash(Vector3 me, Vector3 puckPos, Vector3 targetGoal)
         {
             if (_player.State != PlayerState.Default || !_player.DashZoneHasPuck || _player.ShootZoneHasPuck) return false;
+            // Sur un caddie, le dash l'enverrait vers le palet au lieu d'un adversaire
+            if (IsRidingCart) return false;
 
             // Le dash envoie le palet dans la direction bot -> palet : utile seulement si le but est dans l'axe
             float alignment = Vector3.Dot(Flat(puckPos - me), Flat(targetGoal - puckPos));

@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using Assets.Scripts.Core;
+using Assets.Scripts.Juice;
+using Assets.Scripts.Match;
 using Assets.Scripts.Player;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,7 +17,7 @@ namespace Assets.Scripts.Items
     [RequireComponent(typeof(PlayerController))]
     public class PlayerItems : MonoBehaviour
     {
-        private const string ActionName = "Objet";
+        public const string ActionName = "Objet";
         private const string LegacyActionName = "Interact";
 
         private PlayerController _player;
@@ -65,21 +68,66 @@ namespace Assets.Scripts.Items
 
         private void OnActionPerformed(InputAction.CallbackContext context)
         {
-            // Joueur « garé » pendant le menu, ou jeu en pause
-            if (!_player.enabled || Time.timeScale <= 0f) return;
+            // Joueur « garé » pendant le menu, ou jeu en pause. On teste la vraie pause du menu, pas Time.timeScale :
+            // les hitstops (tir ultra, frappe forte, pétard) le mettent aussi à 0, et c'est justement là qu'on réagit
+            if (!_player.enabled || GameFeelController.Paused) return;
             PressItem();
         }
 
-        /// <summary>Bouton objet : pose le caddie qu'on pousse, sinon utilise l'objet tenu (humains et bots)</summary>
+        /// <summary>
+        /// Bouton objet (humains et bots) : lâche le caddie qu'on pilote ; sinon monte sur le caddie dont on tient presque la
+        /// poignée (une flèche l'indique) ; sinon utilise l'objet tenu.
+        /// </summary>
         public bool PressItem()
         {
             if (_player.IsTrapped) return false;
             if (Cart != null && Cart.IsPushed)
             {
-                Cart.Place();
+                Cart.Dismount();
+                return true;
+            }
+            var mountable = CartObject.FindMountable(_player);
+            if (mountable != null)
+            {
+                mountable.Mount(_player);
                 return true;
             }
             return TryUse();
+        }
+
+        private readonly Dictionary<string, string> _labels = new();
+        private string _labelsScheme;
+
+        /// <summary>Nom court du bouton d'une action pour l'appareil du joueur (« X », « E »...), pour l'aide à l'écran</summary>
+        public string ButtonLabel(string actionName, string fallback)
+        {
+            var input = GetComponent<PlayerInput>();
+            if (input == null || input.actions == null) return fallback;
+            string scheme = input.currentControlScheme ?? "";
+            if (scheme != _labelsScheme)
+            {
+                _labels.Clear();
+                _labelsScheme = scheme;
+            }
+            if (_labels.TryGetValue(actionName, out var label)) return label;
+            var action = input.actions.FindAction(actionName);
+            label = fallback;
+            if (action != null)
+            {
+                string text = string.IsNullOrEmpty(scheme) ? action.GetBindingDisplayString() : action.GetBindingDisplayString(InputBinding.MaskByGroup(scheme));
+                if (!string.IsNullOrWhiteSpace(text)) label = text.Split('|')[0].Trim();
+                if (label == "LMB") label = "Clic";
+                else if (label == "RMB") label = "Clic droit";
+            }
+            _labels[actionName] = label;
+            return label;
+        }
+
+        /// <summary>Met cet objet dans la main, à la place de celui qu'on tenait (mode test des objets ; None = main vide)</summary>
+        public void SetHeld(ItemKind kind)
+        {
+            Held = kind;
+            if (kind != ItemKind.None) GameEvents.RaiseItemPickedUp(_player, kind);
         }
 
         /// <summary>Donne un objet (ramassage). Faux si l'emplacement est déjà pris</summary>
@@ -95,6 +143,11 @@ namespace Assets.Scripts.Items
         public bool TryUse()
         {
             if (!HasItem || _player.State == PlayerState.KO) return false;
+            // Hors du jeu (pause après un but, engagement, fin de match) : l'objet reste en main pour la manche suivante.
+            // Sinon un caddie ou un carton sorti pendant la pause échappe au nettoyage du but et gêne l'engagement.
+            // Le mode test des objets passe aussi par l'engagement (R) : on l'y laisse libre
+            var match = MatchController.Instance;
+            if (match != null && !match.IsItemTest && match.Phase != MatchPhase.Playing) return false;
             var config = ItemsTuningController.Config;
             var kind = Held;
             switch (kind)
@@ -119,6 +172,12 @@ namespace Assets.Scripts.Items
                     break;
                 case ItemKind.Cart:
                     Cart = CartObject.Spawn(_player, config.cart);
+                    break;
+                case ItemKind.Bat:
+                    // Un seul coup, tout de suite : la batte est consommée, touché ou raté.
+                    // Palet un peu loin (zone de straff) : petit dash vers lui, comme pour un tir
+                    _player.BatLunge(config.bat);
+                    BatSwing.Swing(_player, config.bat);
                     break;
             }
             Held = ItemKind.None;
@@ -181,15 +240,20 @@ namespace Assets.Scripts.Items
 
             Vector3 feet = transform.position;
             feet.y = 0f;
+            // Téléporté (mise en jeu, réapparition après une éjection) : la traînée ne doit pas tracer un trait à travers le terrain
+            bool teleported = (feet - _fxRoot.position).sqrMagnitude > 1f;
             _fxRoot.position = feet;
+            if (teleported && _trail != null) _trail.Clear();
 
             UpdateHeldIcon();
 
+            // Éjecté (envolé puis hors jeu, invisible) : ni traînée ni miettes, comme l'icône tenue
+            bool present = !_player.IsEjected;
             // Pas de compteur : sur la fin, l'effet visuel s'amenuise (1 pendant l'effet, vers 0 à la fin)
             float fadeWindow = Mathf.Min(_effectFadeOut, _effectDuration * 0.5f);
             float intensity = !HasEffect ? 0f : fadeWindow > 0f ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(EffectTimeLeft / fadeWindow)) : 1f;
-            UpdateTrail(HasEffect && ActiveEffect == ItemKind.EnergyDrink, intensity);
-            UpdateCrumbs(HasEffect && ActiveEffect == ItemKind.Chocolate, intensity);
+            UpdateTrail(present && HasEffect && ActiveEffect == ItemKind.EnergyDrink, intensity);
+            UpdateCrumbs(present && HasEffect && ActiveEffect == ItemKind.Chocolate, intensity);
         }
 
         /// <summary>L'objet tenu flotte au-dessus de la tête</summary>
@@ -240,12 +304,18 @@ namespace Assets.Scripts.Items
             if (!active) return;
             _trail.widthMultiplier = Mathf.Lerp(0.06f, 0.22f, intensity);
             _trail.time = Mathf.Lerp(0.1f, 0.28f, intensity);
-            var gradient = new Gradient();
-            gradient.SetKeys(
-                new[] { new GradientColorKey(_effectColor, 0f), new GradientColorKey(_effectColor, 1f) },
-                new[] { new GradientAlphaKey(Mathf.Lerp(0.25f, 0.75f, intensity), 0f), new GradientAlphaKey(0f, 1f) });
-            _trail.colorGradient = gradient;
+            // Gradient et clés alloués une fois (appelé à chaque frame pendant tout l'effet)
+            _trailColorKeys[0] = new GradientColorKey(_effectColor, 0f);
+            _trailColorKeys[1] = new GradientColorKey(_effectColor, 1f);
+            _trailAlphaKeys[0] = new GradientAlphaKey(Mathf.Lerp(0.25f, 0.75f, intensity), 0f);
+            _trailAlphaKeys[1] = new GradientAlphaKey(0f, 1f);
+            _trailGradient.SetKeys(_trailColorKeys, _trailAlphaKeys);
+            _trail.colorGradient = _trailGradient;
         }
+
+        private readonly Gradient _trailGradient = new();
+        private readonly GradientColorKey[] _trailColorKeys = new GradientColorKey[2];
+        private readonly GradientAlphaKey[] _trailAlphaKeys = new GradientAlphaKey[2];
 
         /// <summary>Chocolat : quelques miettes qui tombent du joueur, de moins en moins sur la fin</summary>
         private void UpdateCrumbs(bool active, float intensity)

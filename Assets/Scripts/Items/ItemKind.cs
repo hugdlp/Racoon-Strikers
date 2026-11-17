@@ -16,5 +16,7 @@ namespace Assets.Scripts.Items
         Decoy,
         /// <summary>Caddie : poussé, posé comme bouclier, lancé en dashant dedans pour enfermer un adversaire</summary>
         Cart,
+        /// <summary>Batte de baseball : un seul coup, tout ce qui est touché (palet, objets, adversaires) part tout droit</summary>
+        Bat,
     }
 }

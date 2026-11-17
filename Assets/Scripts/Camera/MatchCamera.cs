@@ -260,6 +260,9 @@ namespace Assets.Scripts.CameraRig
             foreach (var player in PlayerController.All)
             {
                 if (ignoreKnockedOutPlayers && player.State == PlayerState.KO) continue;
+                // Éjecté hors du terrain (envol puis temps invisible, collision coupée) : le suivre ferait dézoomer
+                // vers un point vide pendant que l'action continue. Le KO sur place du pétard garde sa collision : il reste cadré.
+                if (player.IsEjected && player.BodyCollider != null && !player.BodyCollider.enabled) continue;
                 var p = player.transform.position;
                 _targets.Add(p);
                 playersSum += p;

@@ -129,6 +129,17 @@ namespace Assets.Scripts.Core
         public static void RaisePuckHit(PuckHitInfo info) => PuckHit?.Invoke(info);
         public static void RaisePuckBounced(PuckBounceInfo info) => PuckBounced?.Invoke(info);
         public static void RaisePlayerDashed(PlayerController player) => PlayerDashed?.Invoke(player);
+
+        /// <summary>
+        /// Coup de batte qui touche quelque chose (une fois par coup, au premier contact) : pour le hitstop et le « bonk ».
+        /// Un coup dans le vide ne lève rien (ItemUsed suffit).
+        /// </summary>
+        public static event Action<PlayerController, Vector3> BatHit;
+        public static void RaiseBatHit(PlayerController batter, Vector3 point) => BatHit?.Invoke(batter, point);
+
+        /// <summary>Un joueur donne un coup de queue (tir relâché), palet ou pas. Puissance de 0 (tap) à 1 (charge max), sans le bonus du chocolat</summary>
+        public static event Action<PlayerController, float> PlayerSwung;
+        public static void RaisePlayerSwung(PlayerController player, float power01) => PlayerSwung?.Invoke(player, power01);
         public static void RaisePlayerKnockedOut(PlayerController player) => PlayerKnockedOut?.Invoke(player);
         public static void RaiseGoalScored(GoalInfo info) => GoalScored?.Invoke(info);
         public static void RaiseMatchEnded(TeamState winner) => MatchEnded?.Invoke(winner);
@@ -140,6 +151,8 @@ namespace Assets.Scripts.Core
             PuckHit = null;
             PuckBounced = null;
             PlayerDashed = null;
+            PlayerSwung = null;
+            BatHit = null;
             PlayerKnockedOut = null;
             GoalScored = null;
             MatchEnded = null;

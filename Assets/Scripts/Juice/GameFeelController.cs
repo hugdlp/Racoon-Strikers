@@ -108,8 +108,11 @@ namespace Assets.Scripts.Juice
         [SerializeField] private ImpactFeel firecrackerBeforeExplosion = new(0.09f, 0f);
         [Tooltip("Pétard : explosion")]
         [SerializeField] private ImpactFeel firecrackerExplosion = new(0f, 0.85f);
+        [Tooltip("Coup de batte qui touche quelque chose (palet, objet, joueur) : « bonk » de home run. Rien pour un coup dans le vide")]
+        [SerializeField] private ImpactFeel batHit = new(0.1f, 0.6f);
 
         private float _hitstopUntil;
+        private float _lastHitstopDuration; // durée du dernier gel accepté (anti-rafale)
         private float _slowMotionUntil;
         private float _slowMotionScale = 1f;
         private bool _ownsTimeScale;
@@ -150,6 +153,7 @@ namespace Assets.Scripts.Juice
             GameEvents.UltraShot += OnUltraShot;
             GameEvents.ItemDespawned += OnItemDespawned;
             GameEvents.UltraHit += OnUltraHit;
+            GameEvents.BatHit += OnBatHit;
         }
 
         void OnDisable()
@@ -173,6 +177,7 @@ namespace Assets.Scripts.Juice
             GameEvents.UltraShot -= OnUltraShot;
             GameEvents.ItemDespawned -= OnItemDespawned;
             GameEvents.UltraHit -= OnUltraHit;
+            GameEvents.BatHit -= OnBatHit;
             if (_mangaVolume != null) _mangaVolume.weight = 0f;
 
             if (_ownsTimeScale) Time.timeScale = 1f;
@@ -302,7 +307,8 @@ namespace Assets.Scripts.Juice
 
         private void OnItemWallHit(Assets.Scripts.Items.ItemKind kind, Vector3 point)
         {
-            if (kind != Assets.Scripts.Items.ItemKind.CanThrower) return;
+            // Conserve qui s'écrase, caddie lancé qui tape un mur
+            if (kind != Assets.Scripts.Items.ItemKind.CanThrower && kind != Assets.Scripts.Items.ItemKind.Cart) return;
             Play(canWallHit);
             PlayFx(FxEvent.CanWallHit, point, Vector3.up);
         }
@@ -346,13 +352,21 @@ namespace Assets.Scripts.Juice
             MangaFlash(ultraShot.hitstop + 0.06f);
         }
 
+        /// <summary>Batte qui touche : levé avant les événements du palet ou du joueur touché, son hitstop passe en premier</summary>
+        private void OnBatHit(PlayerController batter, Vector3 point)
+        {
+            Play(batHit);
+            PlayFx(FxEvent.CanWallHit, point, Vector3.up, 0.8f);
+        }
+
         private void OnUltraHit(PuckController puck, PlayerController victim)
         {
             Play(ultraHit);
             MangaFlash(ultraHit.hitstop + 0.04f);
         }
 
-        // Petits rebonds : petites particules, pas de shake. La hauteur minimale des FX les remonterait : on les garde au ras du sol
+        // Petits rebonds : petites particules, pas de shake. Comme tous les FX, PlayFx les remonte à minFxHeight
+        // (pour ne pas les couper par le sol) : le petit décalage vers le haut ne sert qu'au cas où minFxHeight est à 0
         private void OnItemBounced(Assets.Scripts.Items.ItemKind kind, Vector3 position) => PlayFx(FxEvent.ItemBounce, position + Vector3.up * 0.05f, Vector3.up, 0.6f);
 
         private void OnPlayerRespawned(PlayerController player)
@@ -367,10 +381,15 @@ namespace Assets.Scripts.Juice
         {
             if (duration <= 0) return;
 
-            // Anti-rafale : des impacts en chaîne ne doivent pas figer le jeu
+            // Anti-rafale : des impacts en chaîne ne doivent pas figer le jeu. Seuls les gels plus marqués que le précédent
+            // passent pendant la fenêtre : un micro-gel de rebond ne mange plus celui d'un but, d'un KO ou d'un tir ultra
             float now = Time.unscaledTime;
-            if (now >= _hitstopUntil && now < _hitstopUntil + minTimeBetweenHitstops) return;
+            bool inCooldown = now >= _hitstopUntil && now < _hitstopUntil + minTimeBetweenHitstops;
+            if (inCooldown && duration <= _lastHitstopDuration) return;
 
+            // Pendant un gel en cours, on retient le plus fort de la série (sinon un petit gel ferait baisser le seuil)
+            bool ongoing = now < _hitstopUntil;
+            _lastHitstopDuration = ongoing ? Mathf.Max(_lastHitstopDuration, duration) : duration;
             _hitstopUntil = Mathf.Max(_hitstopUntil, now + duration);
             UpdateTimeScale();
         }

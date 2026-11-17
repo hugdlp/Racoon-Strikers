@@ -67,7 +67,18 @@ namespace Assets.Scripts.Items
         }
 
         // Actions marquantes : la partie ne tourne pas en rond, pas besoin d'objet pour la relancer
-        private void OnGoal(GoalInfo goal) => MarkNotable();
+        private void OnGoal(GoalInfo goal)
+        {
+            MarkNotable();
+            // Nouvelle manche : les caddies et les palets en carton ne doivent pas gêner l'engagement
+            foreach (var cart in CartObject.All.ToArray())
+                if (cart != null) cart.Despawn();
+            foreach (var decoy in CardboardPuck.All.ToArray())
+                if (decoy != null) decoy.Vanish();
+            // Une conserve ou un pétard lancé juste avant le but ne doit pas toucher les joueurs replacés
+            CanProjectile.ClearAll();
+            FirecrackerProjectile.ClearAll();
+        }
         private void OnKnockedOut(PlayerController player) => MarkNotable();
         private void OnItemUsed(PlayerController player, ItemKind kind) => MarkNotable();
         private void MarkNotable() => _lastNotableTime = Time.time;
@@ -87,7 +98,11 @@ namespace Assets.Scripts.Items
             _pickups.Clear();
             CardboardPuck.ClearAll();
             CartObject.ClearAll();
+            // Projectiles en vol : un pétard exploserait sur les joueurs qu'on vient de replacer
+            CanProjectile.ClearAll();
+            FirecrackerProjectile.ClearAll();
             _gauges = new float[_match != null ? _match.Teams.Count : 0];
+            _forceSpawn = false;
             _lastNotableTime = Time.time;
             _lastSpawnTime = float.NegativeInfinity;
             foreach (var player in PlayerController.All)
@@ -104,6 +119,9 @@ namespace Assets.Scripts.Items
             _forceSpawn = true;
         }
 
+        /// <summary>Apparition normale des objets (coupée par défaut en mode test des objets)</summary>
+        public bool NaturalSpawns { get; set; } = true;
+
         void Update()
         {
             if (_match == null) return;
@@ -111,7 +129,8 @@ namespace Assets.Scripts.Items
             _pickups.RemoveAll(p => p == null);
             EnsureGauges();
 
-            if (config.itemsEnabled && _match.Phase == MatchPhase.Playing) FillGauges(config);
+            // F6 (_forceSpawn) fait apparaître ses objets même quand l'apparition normale est coupée (N du mode test)
+            if (config.itemsEnabled && (NaturalSpawns || _forceSpawn) && _match.Phase == MatchPhase.Playing) FillGauges(config);
             CollectPickups(config);
         }
 
@@ -185,31 +204,55 @@ namespace Assets.Scripts.Items
             return true;
         }
 
-        /// <summary>Tirage pondéré ; les objets forts sont favorisés pour l'équipe menée</summary>
+        /// <summary>
+        /// Tirage pondéré avec rattrapage : l'équipe menée tire plus souvent les objets puissants et moins les faibles,
+        /// l'équipe qui mène l'inverse (si catchUpLeader). Multiplicateur = force ^ (retard × (2 × puissance − 1)) :
+        /// à égalité les poids de base s'appliquent tels quels.
+        /// </summary>
         private ItemKind Draw(TeamState team, ItemsConfig config)
         {
-            int best = _match.Teams.Max(t => t.Score);
-            int scale = _match.Mode != null && _match.Mode.winCondition == WinCondition.ScoreLimit ? Mathf.Max(1, _match.Mode.scoreToWin) : 3;
-            float deficit = Mathf.Clamp01((best - team.Score) / (float)scale);
+            var chances = DrawChances(team, config);
+            if (chances.Count == 0) return ItemKind.None;
+            float roll = Random.value;
+            ItemKind last = ItemKind.None;
+            foreach (var (kind, chance) in chances)
+            {
+                last = kind;
+                roll -= chance;
+                if (roll <= 0f) return kind;
+            }
+            return last;
+        }
 
-            var weights = new List<(ItemKind kind, float weight)>();
+        /// <summary>
+        /// Retard de l'équipe sur la meilleure équipe adverse, de -1 (elle mène largement) à 1 (largement menée),
+        /// atteint à catchUpGoals buts d'écart (score courant, chrono compris). Pas de rattrapage en mode test.
+        /// </summary>
+        private float CatchUpFactor(TeamState team, ItemsConfig config)
+        {
+            if (_match.IsItemTest || _match.Teams.Count < 2) return 0f;
+            int bestOther = _match.Teams.Where(t => t != team).Max(t => t.Score);
+            float behind = Mathf.Clamp((bestOther - team.Score) / Mathf.Max(1f, config.catchUpGoals), -1f, 1f);
+            return config.catchUpLeader ? behind : Mathf.Max(0f, behind);
+        }
+
+        /// <summary>Probabilité de chaque objet pour cette équipe avec le score actuel (somme = 1)</summary>
+        public List<(ItemKind kind, float chance)> DrawChances(TeamState team, ItemsConfig config)
+        {
+            float behind = CatchUpFactor(team, config);
+            float strength = Mathf.Max(1f, config.catchUpStrength);
+            // Ordre de l'enum garanti (List) : le tirage parcourt les chances dans cet ordre
+            var chances = new List<(ItemKind kind, float chance)>();
             foreach (ItemKind kind in System.Enum.GetValues(typeof(ItemKind)))
             {
                 var draw = config.DrawSettings(kind);
                 if (draw == null || !draw.enabled || draw.weight <= 0f) continue;
-                float weight = draw.weight * (draw.strong ? 1f + config.catchUpBonus * deficit : 1f);
-                weights.Add((kind, weight));
+                chances.Add((kind, draw.weight * Mathf.Pow(strength, behind * (2f * Mathf.Clamp01(draw.power) - 1f))));
             }
-            float total = weights.Sum(w => w.weight);
-            if (total <= 0f) return ItemKind.None;
-
-            float roll = Random.value * total;
-            foreach (var (kind, weight) in weights)
-            {
-                roll -= weight;
-                if (roll <= 0f) return kind;
-            }
-            return weights[^1].kind;
+            float total = chances.Sum(c => c.chance);
+            if (total <= 0f) return new List<(ItemKind kind, float chance)>();
+            for (int i = 0; i < chances.Count; i++) chances[i] = (chances[i].kind, chances[i].chance / total);
+            return chances;
         }
 
         /// <summary>

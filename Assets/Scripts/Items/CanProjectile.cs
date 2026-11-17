@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Assets.Scripts.Core;
 using Assets.Scripts.Match;
 using Assets.Scripts.Player;
@@ -22,6 +23,47 @@ namespace Assets.Scripts.Items
         private float _travelled;
         private float _roll;
         private Transform _model;
+        /// <summary>Tampon de OverlapSphereNonAlloc (pas d'allocation à chaque pas physique)</summary>
+        private static readonly Collider[] _overlaps = new Collider[8];
+
+        /// <summary>Joueur à qui appartient la conserve (le lanceur, ou celui qui l'a renvoyée à la batte)</summary>
+        public PlayerController Thrower => _thrower;
+        /// <summary>Direction de vol (à plat)</summary>
+        public Vector3 Direction => _direction;
+
+        /// <summary>
+        /// Renvoyée par une batte : elle repart tout droit dans <paramref name="direction"/>, avec toute sa portée,
+        /// et appartient au frappeur (elle peut éjecter son ancien lanceur, plus le frappeur).
+        /// </summary>
+        public void Redirect(PlayerController batter, Vector3 direction)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return;
+            _thrower = batter;
+            _direction = direction.normalized;
+            _side = Vector3.Cross(Vector3.up, _direction).normalized;
+            _travelled = 0f;
+            UpdateModel();
+        }
+
+        /// <summary>Conserves en vol : retirées par <see cref="ClearAll"/> à la remise à zéro</summary>
+        public static readonly List<CanProjectile> All = new();
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>Nouveau match, R du mode test : les conserves en vol disparaissent (leur fumée se dissipe)</summary>
+        public static void ClearAll()
+        {
+            foreach (var projectile in All.ToArray())
+            {
+                if (projectile == null) continue;
+                projectile.Despawn();
+                // Destroy est différé : désactivée tout de suite, elle ne peut plus toucher personne d'ici la fin de la frame
+                projectile.gameObject.SetActive(false);
+            }
+            All.Clear();
+        }
 
         public static CanProjectile Launch(PlayerController thrower, Vector3 direction, CanThrowerSettings settings)
         {
@@ -29,7 +71,10 @@ namespace Assets.Scripts.Items
             direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.right;
 
             var go = new GameObject("Conserve lancée");
-            go.transform.position = thrower.transform.position + direction * 0.35f;
+            // Enfant de l'arène, comme le caddie : elle disparaît avec elle (retour au menu)
+            if (MatchController.Instance != null) go.transform.SetParent(MatchController.Instance.transform, true);
+            // Part du centre du lanceur : collée à un caddie, elle ne naît pas déjà dedans (le lancer de rayon ne le verrait pas)
+            go.transform.position = thrower.transform.position;
             var projectile = go.AddComponent<CanProjectile>();
             projectile._thrower = thrower;
             projectile._settings = settings;
@@ -66,17 +111,37 @@ namespace Assets.Scripts.Items
             Vector3 from = transform.position;
             Vector3 to = from + _direction * step;
 
-            // Adversaire sur le trajet de ce pas : éjecté
+            // Déjà dans un caddie (il a roulé sur la conserve) : il l'arrête
+            int overlapCount = Physics.OverlapSphereNonAlloc(from, WallProbeRadius, _overlaps, WallMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < overlapCount; i++)
+            {
+                var inside = _overlaps[i].GetComponentInParent<CartObject>();
+                if (inside == null) continue;
+                inside.EjectBy(_direction);
+                GameEvents.RaiseItemWallHit(ItemKind.CanThrower, from);
+                Despawn();
+                return;
+            }
+
+            // Mur (ou caddie) sur ce pas : rien derrière ne peut être touché
+            bool wall = Physics.SphereCast(from, WallProbeRadius, _direction, out var wallHit, step, WallMask, QueryTriggerInteraction.Ignore);
+            float reach = wall ? wallHit.distance + WallProbeRadius : step;
+
+            // Adversaire sur le trajet de ce pas, devant le mur et pas caché derrière : éjecté
             foreach (var player in PlayerController.All)
             {
                 if (player == _thrower || !player.CanBeEjected) continue;
                 if (_thrower != null && player.TeamIndex >= 0 && player.TeamIndex == _thrower.TeamIndex) continue;
-                if (DistanceToSegment(player.transform.position, from, to) > _settings.hitRadius) continue;
+                Vector3 target = player.transform.position;
+                if (DistanceToSegment(target, from, from + _direction * reach) > _settings.hitRadius) continue;
+                Vector3 eye = from + _direction * Mathf.Clamp(Vector3.Dot(target - from, _direction), 0f, reach);
+                target.y = eye.y;
+                if (Physics.Linecast(eye, target, WallMask, QueryTriggerInteraction.Ignore)) continue;
                 Hit(player);
                 return;
             }
 
-            if (Physics.SphereCast(from, WallProbeRadius, _direction, out var wallHit, step, WallMask, QueryTriggerInteraction.Ignore))
+            if (wall)
             {
                 // Un caddie arrête la conserve, mais il est éjecté
                 var cart = wallHit.collider.GetComponentInParent<CartObject>();

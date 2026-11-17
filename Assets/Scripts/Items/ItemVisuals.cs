@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Assets.Scripts.Items
@@ -21,12 +22,22 @@ namespace Assets.Scripts.Items
             }
         }
 
+        // Matériaux partagés par couleur : Destroy(gameObject) ne libère pas les matériaux créés en code, et chaque pièce
+        // de chaque visuel (une trentaine par caddie) en créait un. Les couleurs viennent de la config : il y en a peu.
+        // Ne jamais modifier la couleur d'un matériau rendu par LitMaterial (il est partagé) : redemander LitMaterial(autre couleur)
+        private static readonly Dictionary<Color, Material> _litCache = new();
+        private static readonly Dictionary<Color, Material> _arrowMaterials = new();
+        private static Mesh _arrowMesh;
+
         public static Material LitMaterial(Color color)
         {
+            // Test != null : un matériau détruit (sortie du Play mode) est recréé
+            if (_litCache.TryGetValue(color, out var cached) && cached != null) return cached;
             if (_litShader == null) _litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
             var material = new Material(_litShader) { color = color };
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.75f);
             if (material.HasProperty("_Metallic")) material.SetFloat("_Metallic", 0.3f);
+            _litCache[color] = material;
             return material;
         }
 
@@ -41,8 +52,23 @@ namespace Assets.Scripts.Items
             ItemKind.Firecracker => CreateFirecracker(parent, config.firecracker.color, config.firecracker.accentColor, scale),
             ItemKind.Decoy => CreateDecoyIcon(parent, config.decoy.color, scale),
             ItemKind.Cart => CreateCartIcon(parent, config.cart, scale),
+            ItemKind.Bat => CreateBat(parent, config.bat.color, config.bat.accentColor, scale),
             _ => CreateCan(parent, config.ColorOf(kind), scale),
         };
+
+        /// <summary>Batte de baseball : manche fin à poignée blanche, bout épais (axe sur Y, bout vers le haut), pivot au centre, sans collider</summary>
+        public static GameObject CreateBat(Transform parent, Color wood, Color grip, float scale)
+        {
+            var root = new GameObject("Batte");
+            root.transform.SetParent(parent, false);
+            root.transform.localScale = Vector3.one * (scale * CanSize);
+            Cylinder(root.transform, "Manche", new Vector3(0f, -0.12f, 0f), new Vector3(0.05f, 0.14f, 0.05f), wood);
+            Cylinder(root.transform, "Poignee", new Vector3(0f, -0.22f, 0f), new Vector3(0.056f, 0.05f, 0.056f), grip);
+            Cylinder(root.transform, "Pommeau", new Vector3(0f, -0.275f, 0f), new Vector3(0.075f, 0.012f, 0.075f), wood);
+            Cylinder(root.transform, "Milieu", new Vector3(0f, 0.06f, 0f), new Vector3(0.075f, 0.08f, 0.075f), wood);
+            Cylinder(root.transform, "Bout", new Vector3(0f, 0.2f, 0f), new Vector3(0.1f, 0.09f, 0.1f), wood);
+            return root;
+        }
 
         /// <summary>Boîte de conserve (plus trapue que la canette, étiquette colorée), axe sur Y, pivot au centre, sans collider</summary>
         public static GameObject CreateTinCan(Transform parent, Color metal, Color label, float scale)
@@ -130,6 +156,56 @@ namespace Assets.Scripts.Items
             }
             // Poignée à l'arrière
             Box(root.transform, "Poignee", new Vector3(0f, h + 0.08f, -l * 0.5f - 0.08f), new Vector3(w * 0.9f, 0.05f, 0.05f), settings.handleColor);
+            return root;
+        }
+
+        /// <summary>
+        /// Flèche qui pointe vers le bas (au-dessus de la poignée d'un caddie : « monte ici »). Pyramide à 4 faces sur une tige,
+        /// non éclairée pour rester bien visible, pointe au pivot.
+        /// </summary>
+        public static GameObject CreateMountArrow(Transform parent, Color color)
+        {
+            var root = new GameObject("Flèche (monter)");
+            root.transform.SetParent(parent, false);
+
+            const float tip = 0.22f, half = 0.13f;
+            // Maillage et matériau partagés entre les caddies (sinon un de chaque par caddie, jamais libérés)
+            if (_arrowMesh == null)
+            {
+                var mesh = new Mesh { name = "Flèche" };
+                var vertices = new List<Vector3> { Vector3.zero };
+                var corners = new[] { new Vector3(-half, tip, -half), new Vector3(half, tip, -half), new Vector3(half, tip, half), new Vector3(-half, tip, half) };
+                vertices.AddRange(corners);
+                var triangles = new List<int>();
+                for (int i = 0; i < 4; i++)
+                {
+                    triangles.Add(0);
+                    triangles.Add(1 + (i + 1) % 4);
+                    triangles.Add(1 + i);
+                }
+                // Dessus de la pointe
+                triangles.AddRange(new[] { 1, 2, 3, 1, 3, 4 });
+                mesh.SetVertices(vertices);
+                mesh.SetTriangles(triangles, 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                _arrowMesh = mesh;
+            }
+
+            if (!_arrowMaterials.TryGetValue(color, out var material) || material == null)
+                _arrowMaterials[color] = material = new Material(LineMaterial) { name = "Flèche", color = color };
+            var head = new GameObject("Pointe");
+            head.transform.SetParent(root.transform, false);
+            head.AddComponent<MeshFilter>().sharedMesh = _arrowMesh;
+            head.AddComponent<MeshRenderer>().sharedMaterial = material;
+
+            var shaft = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            shaft.name = "Tige";
+            Object.Destroy(shaft.GetComponent<Collider>());
+            shaft.transform.SetParent(root.transform, false);
+            shaft.transform.localPosition = new Vector3(0f, tip + 0.1f, 0f);
+            shaft.transform.localScale = new Vector3(0.08f, 0.2f, 0.08f);
+            shaft.GetComponent<Renderer>().sharedMaterial = material;
             return root;
         }
 

@@ -153,7 +153,7 @@ namespace Assets.Scripts.Items
                 return;
             }
 
-            if (_visualRenderer != null && _sourceRenderer != null) _visualRenderer.material.color = _sourceRenderer.material.color;
+            if (_visualRenderer != null && _sourceRenderer != null) _visualRenderer.sharedMaterial.color = _sourceRenderer.sharedMaterial.color;
 
         }
 
@@ -176,6 +176,13 @@ namespace Assets.Scripts.Items
 
         void OnDestroy()
         {
+            if (_visualRenderer != null)
+            {
+                // Matériau et maillage créés pour ce carton (pas partagés) : sinon ils s'accumulent pendant la session
+                Destroy(_visualRenderer.sharedMaterial);
+                var filter = _visualRenderer.GetComponent<MeshFilter>();
+                if (filter != null) Destroy(filter.sharedMesh);
+            }
             if (_visual != null) Destroy(_visual.gameObject);
         }
 

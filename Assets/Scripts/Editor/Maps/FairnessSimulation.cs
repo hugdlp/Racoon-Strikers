@@ -171,7 +171,7 @@ namespace Assets.Scripts.EditorTools
             Configured.Clear();
 
             // Pas de hitstop ni de ralenti : ils se battraient avec l'accélération
-            foreach (var feel in Object.FindObjectsByType<GameFeelController>(FindObjectsSortMode.None)) feel.enabled = false;
+            foreach (var feel in Object.FindObjectsByType<GameFeelController>()) feel.enabled = false;
 
             _result = new Result
             {

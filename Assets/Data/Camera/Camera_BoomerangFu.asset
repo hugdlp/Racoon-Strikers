@@ -22,11 +22,11 @@ MonoBehaviour:
     fieldOfView: 50
     puckWeight: 0.5
     padding: 2
-    minSize: 5
-    maxSize: 9
+    minSize: 3.08
+    maxSize: 5.49
     lookAhead: 0
-    arenaAnchor: 1
-    arenaZoom: 1
+    arenaAnchor: 0.7
+    arenaZoom: 0.75
     zoomOutToArena: 1
     ignoreKnockedOutPlayers: 0
     followSmoothTime: 0.3

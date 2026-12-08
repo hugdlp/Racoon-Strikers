@@ -132,6 +132,55 @@ namespace Assets.Scripts.Tuning
         [Tooltip("Un tir qui part plus vite que ça (relancer un palet lancé à pleine vitesse) traverse les joueurs sans être dévié et les éjecte")]
         public TunableFloat puckUltraShotSpeed = new(60f);
 
+        [Tuning("Rebonds d'un tir ultra", 1f, 6f)]
+        [Tooltip("Le tir ultra s'arrête à ce rebond sur un mur (2 = il garde un rebond, perdu au deuxième)")]
+        public TunableFloat puckUltraMaxBounces = new(2f);
+
+        [Tuning("Distance avant rebond qui coupe l'ultra", 0f, 30f)]
+        [Tooltip("Si le tir ultra a déjà parcouru plus que ça quand il touche un mur (but raté), il s'arrête dès ce rebond ; un petit rebond proche le garde")]
+        public TunableFloat puckUltraBounceDistance = new(6f);
+
+        [Tuning("Vitesse après la fin d'un ultra", 0f, 40f)]
+        [Tooltip("Vitesse du palet quand un rebond coupe le tir ultra (sous la vitesse d'éjection, il ne met plus KO)")]
+        public TunableFloat puckUltraEndSpeed = new(15f);
+
+        [Tuning("Vitesse max", 10f, 120f)]
+        [Tooltip("Le palet ne dépasse jamais cette vitesse (tirs enchaînés sur un palet déjà rapide)")]
+        public TunableFloat puckMaxSpeed = new(80f);
+
+        [Tuning("Délai entre deux pinchs (s)", 0f, 1f)]
+        [Tooltip("Un même joueur ne peut pas re-pincer le palet avant ce délai (évite qu'il le coince en le poussant)")]
+        public TunableFloat puckPinchCooldown = new(0.25f);
+
+        [Tuning("Distance du mur pour dévier le pinch", 0f, 3f)]
+        [Tooltip("Mur à moins de cette distance devant le palet pincé : il part le long du mur au lieu de s'y écraser. 0 = désactivé")]
+        public TunableFloat puckPinchWallDistance = new(0.6f);
+
+        [Header("Contacts entre joueurs")]
+        [Tuning("Durée sonné (s)", 0f, 2f)]
+        [Tooltip("Temps pendant lequel un joueur sonné (coup de queue, tacle) ne peut rien faire")]
+        public TunableFloat hitStunTime = new(0.4f);
+
+        [Tuning("Portée du coup de queue", 0f, 3f)]
+        [Tooltip("Quand un joueur tire, les autres joueurs à moins de cette distance (unités monde) sont sonnés")]
+        public TunableFloat swingRadius = new(1f);
+
+        [Tuning("Recul sur coup de queue", 0f, 30f)]
+        [Tooltip("Vitesse de recul d'un joueur sonné par le coup de queue d'un tir")]
+        public TunableFloat swingKnockback = new(6f);
+
+        [Tuning("Recul sur tacle", 0f, 30f)]
+        [Tooltip("Vitesse de recul d'un joueur percuté par un dash ou une glissade")]
+        public TunableFloat tackleKnockback = new(8f);
+
+        [Tuning("Vitesse min du tacle", 0f, 30f)]
+        [Tooltip("Vitesse du dash / de la glissade vers le joueur percuté à partir de laquelle il est sonné")]
+        public TunableFloat tackleMinSpeed = new(6f);
+
+        [Tuning("Freinage sonné", 0.5f, 30f)]
+        [Tooltip("Freinage du recul d'un joueur sonné (par seconde) : plus bas = il glisse plus loin, jusqu'au palet s'il est envoyé dessus")]
+        public TunableFloat hitBrake = new(5f);
+
         [Header("Monde")]
         [Tuning("Fréquence physique (Hz)", 30f, 240f)]
         [Tooltip("Pas physiques par seconde. La friction du palet s'appliquant à chaque pas, la changer modifie aussi le freinage")]

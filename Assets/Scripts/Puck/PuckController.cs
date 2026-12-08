@@ -58,6 +58,33 @@ namespace Assets.Scripts.Puck
         /// </summary>
         [SerializeField] private float ultraShotSpeed = 60f;
 
+        /// <summary>Un tir ultra s'arrête à ce rebond sur un mur (2 = il garde un rebond, perdu au deuxième)</summary>
+        [SerializeField] private float ultraMaxBounces = 2f;
+
+        /// <summary>
+        /// Un tir ultra qui a déjà parcouru plus que cette distance quand il touche un mur s'arrête dès ce rebond
+        /// (but raté qui tape le mur adverse) ; en dessous, un petit rebond proche le garde
+        /// </summary>
+        [SerializeField] private float ultraBounceDistance = 6f;
+
+        /// <summary>Vitesse du palet quand un rebond met fin au tir ultra (sous la vitesse d'éjection : il ne met plus KO)</summary>
+        [SerializeField] private float ultraEndSpeed = 15f;
+
+        /// <summary>
+        /// Vitesse que le palet ne dépasse jamais (les tirs enchaînés sur un palet déjà rapide multiplient sa vitesse)
+        /// </summary>
+        [SerializeField] private float maxSpeed = 80f;
+
+        /// <summary>
+        /// Temps minimum entre deux pinchs d'un même joueur : sinon le pinch se rejoue à chaque frame tant que le palet est dans sa zone
+        /// </summary>
+        [SerializeField] private float pinchCooldown = 0.25f;
+
+        /// <summary>
+        /// Distance à laquelle un mur devant le palet dévie le pinch le long du mur (le palet coincé "gicle" sur le côté au lieu de rester bloqué)
+        /// </summary>
+        [SerializeField] private float pinchWallDistance = 0.6f;
+
         private Rigidbody _rb;
         private Renderer _renderer;
         private Color _originalColor;
@@ -66,6 +93,7 @@ namespace Assets.Scripts.Puck
         private float _ignoreHitEndTime;
         private float _ignoreStopEndTime;
         private Vector3 _lastFrameVelocity;
+        private float _lastStrikeTime = float.NegativeInfinity;
         private Collider _lastPinchCollider;
         private float _lastPinchTime = float.NegativeInfinity;
         private float _lastStopEventTime = float.NegativeInfinity;
@@ -73,6 +101,8 @@ namespace Assets.Scripts.Puck
         private Collider _bodyCollider;
         private float _pendingSlow = 1f;
         private readonly List<Collider> _ignoredPlayers = new();
+        private int _ultraBounces;          // rebonds sur un mur depuis le début du tir ultra
+        private float _ultraDistance;       // distance parcourue depuis le début du tir ultra
 
         private PuckState _state = PuckState.Free;
         private Vector3 _targetVelocity;
@@ -107,8 +137,11 @@ namespace Assets.Scripts.Puck
         public bool IsUltra { get; private set; }
         public float UltraShotSpeed => ultraShotSpeed;
         public bool CanEject => !IsDecoy && _lastFrameVelocity.magnitude > ejectionSpeed;
+        /// <summary>Tiré (tir ou dash) il y a moins de 0.15 s : un joueur sonné bousculé dessus ne reprend pas ce tir</summary>
+        public bool RecentlyStruck => Time.time < _lastStrikeTime + 0.15f;
         public float MinSpeed => minSpeed;
         public float EjectionSpeed => ejectionSpeed;
+        public float MaxSpeed => maxSpeed;
         public float Speed => _rb.linearVelocity.magnitude;
 
         void Awake()
@@ -146,6 +179,12 @@ namespace Assets.Scripts.Puck
             new TuningBinding(nameof(PhysicsTuning.puckSpeedInfluence), () => puckSpeedInfluence, v => puckSpeedInfluence = v),
             new TuningBinding(nameof(PhysicsTuning.puckStopBrake), () => stopBrake, v => stopBrake = v),
             new TuningBinding(nameof(PhysicsTuning.puckUltraShotSpeed), () => ultraShotSpeed, v => ultraShotSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.puckUltraMaxBounces), () => ultraMaxBounces, v => ultraMaxBounces = v),
+            new TuningBinding(nameof(PhysicsTuning.puckUltraBounceDistance), () => ultraBounceDistance, v => ultraBounceDistance = v),
+            new TuningBinding(nameof(PhysicsTuning.puckUltraEndSpeed), () => ultraEndSpeed, v => ultraEndSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.puckMaxSpeed), () => maxSpeed, v => maxSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.puckPinchCooldown), () => pinchCooldown, v => pinchCooldown = v),
+            new TuningBinding(nameof(PhysicsTuning.puckPinchWallDistance), () => pinchWallDistance, v => pinchWallDistance = v),
         };
 
         void Start()
@@ -178,7 +217,11 @@ namespace Assets.Scripts.Puck
             if (_rb.isKinematic) return;
             ApplyFriction();
             if (IsUltra && _rb.linearVelocity.magnitude < ejectionSpeed) EndUltra();
-            if (IsUltra) CheckUltraContacts();
+            if (IsUltra)
+            {
+                _ultraDistance += _rb.linearVelocity.magnitude * Time.fixedDeltaTime;
+                CheckUltraContacts();
+            }
 
             switch (_state)
             {
@@ -205,7 +248,15 @@ namespace Assets.Scripts.Puck
 
         private void ApplyFriction()
         {
-            if (_rb.linearVelocity.magnitude > minSpeed)
+            float magnitude = _rb.linearVelocity.magnitude;
+            // Plafond : rien ne fait aller le palet plus vite que maxSpeed (tirs enchaînés, rebonds)
+            if (magnitude > maxSpeed)
+            {
+                _rb.linearVelocity *= maxSpeed / magnitude;
+                magnitude = maxSpeed;
+            }
+
+            if (magnitude > minSpeed)
                 _rb.linearVelocity *= friction;
             else if (_state == PuckState.Free)
                 _rb.linearVelocity = _rb.linearVelocity.normalized * minSpeed;
@@ -218,6 +269,7 @@ namespace Assets.Scripts.Puck
             var contact = collision.contacts[0];
             float impactSpeed = _lastFrameVelocity.magnitude;
             HandleWallReflection(contact.normal);
+            HandleUltraBounce();
 
             GameEvents.RaisePuckBounced(new PuckBounceInfo
             {
@@ -267,29 +319,57 @@ namespace Assets.Scripts.Puck
         public void PinchPuck(Collider playerCol)
         {
             if (_rb.isKinematic || IsUltra) return;
+            // PinchPuck est appelé à chaque frame tant que le palet est dans la zone du joueur : un pinch par joueur et par pinchCooldown
+            if (playerCol == _lastPinchCollider && Time.time < _lastPinchTime + pinchCooldown) return;
+
             var playerTransform = playerCol.transform;
             Vector3 directionToPuck = (transform.position - playerTransform.position).normalized;
             Vector3 lookAxis = playerTransform.right;
+            Vector3 direction;
 
             if (_state == PuckState.Stopped)
             {
                 _lastStopStriker = playerCol;
                 _ignoreStopEndTime = Time.time + 0.2f;
-                _rb.linearVelocity = minSpeed * lookAxis;
+                direction = lookAxis;
             }
             else
             {
                 bool isFront = Vector3.Dot(directionToPuck, lookAxis) > -0.7;
-                _rb.linearVelocity = minSpeed * (isFront ? lookAxis : -lookAxis);
+                direction = isFront ? lookAxis : -lookAxis;
             }
 
+            _rb.linearVelocity = minSpeed * AvoidWall(direction, lookAxis);
             _state = PuckState.Free;
 
-            // PinchPuck est appelé à chaque frame tant que le palet touche le joueur : on ne notifie qu'une fois par contact
-            if (playerCol != _lastPinchCollider || Time.time > _lastPinchTime + 0.2f)
-                GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Pinch, playerCol, 0f));
+            GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Pinch, playerCol, 0f));
             _lastPinchCollider = playerCol;
             _lastPinchTime = Time.time;
+        }
+
+        /// <summary>
+        /// Pinch vers un mur tout proche : le palet repartirait dans le mur et reviendrait dans la zone du joueur (coincé).
+        /// On l'envoie le long du mur, du côté où le joueur regarde, légèrement décollé du mur.
+        /// </summary>
+        private Vector3 AvoidWall(Vector3 direction, Vector3 lookAxis)
+        {
+            direction.y = 0f;
+            direction.Normalize();
+            if (pinchWallDistance <= 0f) return direction;
+
+            foreach (var hit in _rb.SweepTestAll(direction, pinchWallDistance, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.GetComponentInParent<PlayerController>() != null) continue; // un joueur n'est pas un mur
+                Vector3 normal = hit.normal;
+                normal.y = 0f;
+                if (normal.sqrMagnitude < 0.0001f) continue;
+                normal.Normalize();
+
+                Vector3 tangent = Vector3.Cross(Vector3.up, normal);
+                if (Vector3.Dot(tangent, lookAxis) < 0f) tangent = -tangent;
+                return (tangent + normal * 0.2f).normalized;
+            }
+            return direction;
         }
 
         public (Vector3 baseDir, Vector3 targetDir, float spinDir) ComputeShootDirections(Collider playerCol)
@@ -328,13 +408,24 @@ namespace Assets.Scripts.Puck
         public float ComputeShootSpeed(float power)
         {
             var computedPower = Mathf.Max(_lastFrameVelocity.magnitude / puckSpeedInfluence, 1) * power;
-            return minSpeed * computedPower;
+            return Mathf.Min(minSpeed * computedPower, maxSpeed);
         }
+
+        /// <summary>
+        /// Un tir ultra se gagne en relançant un palet qu'un AUTRE joueur a déjà lancé vite : jamais tout seul
+        /// (palet sous contrôle, son propre tir qui revient, chocolat sur un palet lent). À appeler avant CanBeHitBy, qui change le dernier frappeur.
+        /// </summary>
+        private bool CanGoUltra(Collider shooter) =>
+            !IsDecoy
+            && _state != PuckState.Stopped
+            && _lastHitStriker != null && _lastHitStriker != shooter
+            && _lastFrameVelocity.magnitude > ejectionSpeed;
 
         /// <param name="chargeRatio">0..1, progression de la charge (sert à doser la juiciness)</param>
         public float ExecuteShoot(Collider playerCol, float power, float chargeRatio = 0f)
         {
             var (baseDir, finalDir, spinDir) = ComputeShootDirections(playerCol);
+            bool canGoUltra = CanGoUltra(playerCol);
             // Un tir ultra ne se dévie pas
             if (_rb.isKinematic || IsUltra || !CanBeHitBy(playerCol)) return spinDir;
 
@@ -343,9 +434,10 @@ namespace Assets.Scripts.Puck
             _rb.linearVelocity = baseDir * speed;
             _targetVelocity = finalDir * speed;
             _state = PuckState.Swerving;
+            _lastStrikeTime = Time.time;
 
             GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.Shoot, playerCol, Mathf.Max(chargeRatio, SpeedToIntensity(speed))));
-            if (!IsDecoy && speed >= ultraShotSpeed) StartUltra(playerCol);
+            if (canGoUltra && speed >= ultraShotSpeed) StartUltra(playerCol);
             return spinDir;
         }
 
@@ -433,6 +525,7 @@ namespace Assets.Scripts.Puck
 
         public void ExecuteDashShoot(Vector3 dashDirection, Collider playerCol, float power)
         {
+            bool canGoUltra = CanGoUltra(playerCol);
             if (_rb.isKinematic || IsUltra || !CanBeHitBy(playerCol)) return;
 
             // Vector3 directionToPuck = (transform.position - playerCol.transform.position).normalized;
@@ -442,10 +535,13 @@ namespace Assets.Scripts.Puck
             // Vector3 reflectDir = Vector3.Reflect(_lastFrameVelocity.normalized, dashDirection);
             // Vector3 dashVelocity = Vector3.Lerp(reflectDir, dashDirection, 1).normalized;
 
-            _rb.linearVelocity = minSpeed * power * dashDirection;
+            _rb.linearVelocity = Mathf.Min(minSpeed * power, maxSpeed) * dashDirection;
+            // Le dash envoie tout droit : la courbe d'un tir précédent ne doit pas continuer
+            _state = PuckState.Free;
+            _lastStrikeTime = Time.time;
 
             GameEvents.RaisePuckHit(MakeHitInfo(PuckHitKind.DashShoot, playerCol, SpeedToIntensity(_rb.linearVelocity.magnitude)));
-            if (!IsDecoy && _rb.linearVelocity.magnitude >= ultraShotSpeed) StartUltra(playerCol);
+            if (canGoUltra && _rb.linearVelocity.magnitude >= ultraShotSpeed) StartUltra(playerCol);
         }
 
         #region Tir ultra
@@ -453,6 +549,8 @@ namespace Assets.Scripts.Puck
         private void StartUltra(Collider striker)
         {
             IsUltra = true;
+            _ultraBounces = 0;
+            _ultraDistance = 0f;
             foreach (var player in PlayerController.All)
             {
                 var body = player.BodyCollider;
@@ -469,6 +567,25 @@ namespace Assets.Scripts.Puck
                 if (body != null && _bodyCollider != null) Physics.IgnoreCollision(_bodyCollider, body, false);
             _ignoredPlayers.Clear();
             IsUltra = false;
+        }
+
+        /// <summary>
+        /// Rebond d'un tir ultra sur un mur : il s'arrête au rebond ultraMaxBounces, ou dès ce rebond s'il a déjà parcouru
+        /// ultraBounceDistance (but raté qui tape le mur d'en face). Le palet repart alors à ultraEndSpeed : il ne met plus KO.
+        /// </summary>
+        private void HandleUltraBounce()
+        {
+            if (!IsUltra) return;
+            _ultraBounces++;
+            if (_ultraBounces < ultraMaxBounces && _ultraDistance <= ultraBounceDistance) return;
+
+            EndUltra();
+            float speed = _rb.linearVelocity.magnitude;
+            if (speed > ultraEndSpeed && speed > 0.0001f)
+            {
+                _rb.linearVelocity *= ultraEndSpeed / speed;
+                _lastFrameVelocity = _rb.linearVelocity; // le KO se lit sur cette vitesse : plus de KO dès ce rebond
+            }
         }
 
         /// <summary>Distance au centre d'un joueur sous laquelle un tir ultra le touche</summary>

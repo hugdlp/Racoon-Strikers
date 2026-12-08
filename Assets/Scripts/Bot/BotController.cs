@@ -123,7 +123,7 @@ namespace Assets.Scripts.Bot
             var puck = PuckController.Main;
             bool playing = _match == null || _match.Phase == MatchPhase.Playing;
 
-            if (_player.State == PlayerState.KO || puck == null || !playing)
+            if (_player.IsStunned || puck == null || !playing)
             {
                 // Enfermé dans un caddie : il martèle les boutons pour sortir
                 if (_player.IsTrapped && Random.value < Time.deltaTime * 6f) _player.PressDash();
@@ -551,7 +551,7 @@ namespace Assets.Scripts.Bot
             float bestDist = float.MaxValue;
             foreach (var mate in team.Players)
             {
-                if (mate == null || mate.State == PlayerState.KO) continue;
+                if (mate == null || mate.IsStunned) continue;
                 float d = Vector3.Distance(mate.transform.position, ownGoal);
                 if (d < bestDist)
                 {

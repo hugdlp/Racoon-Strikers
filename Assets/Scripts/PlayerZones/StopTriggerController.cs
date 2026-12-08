@@ -5,6 +5,10 @@ using UnityEngine;
 
 namespace Assets.Scripts.PlayerZones
 {
+    /// <summary>
+    /// Zone d'arrêt (autour du corps) : réception du palet quand le joueur charge, et KO quand il arrive au-dessus
+    /// de la vitesse d'éjection. Voir PlayerController.TryPuckImpact.
+    /// </summary>
     [RequireComponent(typeof(Collider))]
     public class StopTriggerController : BaseTriggerController
     {
@@ -21,7 +25,7 @@ namespace Assets.Scripts.PlayerZones
         void Update()
         {
             if (_puckController == null) return;
-            //disable stop 
+            //disable stop
             if (_puckController.State == PuckState.Stopped && PuckExitedFlag) _puckController.SetState(PuckState.Free);
         }
 
@@ -40,24 +44,12 @@ namespace Assets.Scripts.PlayerZones
                 return;
             }
 
+            // En dash, le palet est frappé par la zone de frappe en dash, pas reçu ici
+            if (_player.State == PlayerState.Dashing) return;
 
-            if (puck.CanEject && _player.State != PlayerState.Dashing)
-            {
-                if (!puck.CanBeHitBy(_playerCollider)) return;
-                puck.PinchPuck(_playerCollider);
-                _player.KnockOut();
-            }
-
-            // if (_player.State == PlayerState.Charging)
-            // {
-            //     if (!_puckController.CanBeHitBy(_playerCollider)) return;
-            //     _puckController.SetState(PuckState.Stopped);
-            //     return;
-            // }
-
-            // _puckController.SetState(PuckState.Free);
-            // if (!_puckController.CanBeHitBy(_playerCollider)) return;
-            // _puckController.PinchPuck(_playerCollider);
+            // Palet rapide : KO (règles : pas son propre tir, friendly fire du mode), puis il repart doucement
+            if (!_player.TryPuckImpact(puck)) return;
+            if (puck.CanBeHitBy(_playerCollider)) puck.PinchPuck(_playerCollider);
         }
 
     }

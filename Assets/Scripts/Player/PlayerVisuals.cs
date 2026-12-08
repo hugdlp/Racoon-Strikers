@@ -7,6 +7,7 @@ namespace Assets.Scripts.Player
     public class PlayerVisuals : MonoBehaviour
     {
         private Vector3 _baseScale;
+        private Quaternion _baseLocalRotation;
         private Renderer _renderer;
         private Color _originalColor;
         [SerializeField] private DecalController shootDecal;
@@ -16,8 +17,19 @@ namespace Assets.Scripts.Player
         private void Awake()
         {
             _baseScale = transform.localScale;
+            _baseLocalRotation = transform.localRotation;
             _renderer = GetComponent<Renderer>();
             _originalColor = _renderer.material.color;
+        }
+
+        /// <summary>Annule la rotation d'une animation de tir / KO interrompue</summary>
+        public void ResetRotation() => transform.localRotation = _baseLocalRotation;
+
+        /// <summary>Sonné : aplati et blanc le temps de l'étourdissement (ResetScale / SetDefault pour revenir)</summary>
+        public void Hit()
+        {
+            _renderer.material.color = Color.white;
+            transform.localScale = new Vector3(_baseScale.x * 1.15f, _baseScale.y * 0.75f, _baseScale.z * 1.15f);
         }
 
         void Start()

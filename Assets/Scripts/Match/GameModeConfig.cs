@@ -48,6 +48,12 @@ namespace Assets.Scripts.Match
         [Tooltip("Colore les joueurs et leur score avec la couleur de leur équipe")]
         public bool applyTeamColors = true;
 
+        [Header("Contacts entre joueurs")]
+        [Tooltip("Les joueurs se bousculent (collisions physiques) ; un dash ou une glissade qui percute un joueur le sonne")]
+        public bool playerCollisions = true;
+        [Tooltip("Les coéquipiers aussi peuvent être sonnés ou mis KO (tirs, dashs). Décoché : seuls les adversaires")]
+        public bool friendlyFire = true;
+
         [Header("Victoire")]
         public WinCondition winCondition = WinCondition.ScoreLimit;
         [Min(1)] public int scoreToWin = 5;

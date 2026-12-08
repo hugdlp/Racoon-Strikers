@@ -44,6 +44,14 @@ namespace Assets.Scripts.Match
 
         void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                // Deux ArenaLoader dans la scène : on garde celui qui a une liste, l'autre ne charge rien
+                var loser = Instance.arenas.Count >= arenas.Count ? this : Instance;
+                Debug.LogWarning($"[Arènes] Deux ArenaLoader dans la scène ({Instance.name} et {name}) : {loser.name} est ignoré. Supprimez-en un.", loser);
+                loser.enabled = false;
+                if (loser == this) return;
+            }
             Instance = this;
             var placed = FindPlacedArena();
             if (placed != null)

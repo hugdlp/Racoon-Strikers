@@ -72,6 +72,8 @@ namespace Assets.Scripts.Juice
         [Header("Joueurs")]
         [SerializeField] private ImpactFeel dash = new(0f, 0.05f);
         [SerializeField] private ImpactFeel knockOut = new(0.1f, 0.5f);
+        [Tooltip("Joueur sonné : tir reçu ou tacle")]
+        [SerializeField] private ImpactFeel playerHit = new(0.03f, 0.15f);
 
         [Header("But")]
         [SerializeField] private ImpactFeel goal = new(0.12f, 0.8f);
@@ -135,6 +137,7 @@ namespace Assets.Scripts.Juice
             GameEvents.PuckBounced += OnPuckBounced;
             GameEvents.PlayerDashed += OnPlayerDashed;
             GameEvents.PlayerKnockedOut += OnPlayerKnockedOut;
+            GameEvents.PlayerHit += OnPlayerHit;
             GameEvents.GoalScored += OnGoalScored;
             GameEvents.MatchEnded += OnMatchEnded;
             GameEvents.ItemUsed += OnItemUsed;
@@ -158,6 +161,7 @@ namespace Assets.Scripts.Juice
             GameEvents.PuckBounced -= OnPuckBounced;
             GameEvents.PlayerDashed -= OnPlayerDashed;
             GameEvents.PlayerKnockedOut -= OnPlayerKnockedOut;
+            GameEvents.PlayerHit -= OnPlayerHit;
             GameEvents.GoalScored -= OnGoalScored;
             GameEvents.MatchEnded -= OnMatchEnded;
             GameEvents.ItemUsed -= OnItemUsed;
@@ -261,6 +265,13 @@ namespace Assets.Scripts.Juice
             // L'effet est rattaché au joueur : il le suit pendant le dash
             Transform feet = FxAnchor.Find(player, FxAnchorPoint.Feet) ?? player.transform;
             PlayFx(FxEvent.PlayerDash, feet.position, -player.Forward, 1f, feet);
+        }
+
+        private void OnPlayerHit(PlayerHitInfo info)
+        {
+            Play(playerHit);
+            Transform head = FxAnchor.Find(info.Player, FxAnchorPoint.Head);
+            PlayFx(FxEvent.PlayerHit, head != null ? head.position : info.Player.transform.position + Vector3.up * 0.5f, info.Direction, 0.6f, head != null ? head : info.Player.transform);
         }
 
         private void OnPlayerKnockedOut(PlayerController player)

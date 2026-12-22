@@ -205,7 +205,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb1da098cd719cd4cb831e478776013d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.MatchMenu
-  maxHumans: 4
   rememberChoices: 1
 --- !u!4 &111724402
 Transform:
@@ -568,6 +567,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: b0a175ae7e907004ba85be9d7f31ee52, type: 2}
   - {fileID: 11400000, guid: 927f28645fb723144990cc26e1130b69, type: 2}
   - {fileID: 11400000, guid: a8d1d08ed9bc37e42804fe02c361b055, type: 2}
+  - {fileID: 11400000, guid: faaff818b8a228640b7c51b95a44c3b9, type: 2}
   mixProfile: {fileID: 11400000, guid: 5e1fe7103387f4641af99f8f439784c8, type: 2}
   togglePanelKey: 96
   nextProfileKey: 97
@@ -598,7 +598,7 @@ Light:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   m_Enabled: 1
-  serializedVersion: 12
+  serializedVersion: 13
   m_Type: 1
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 2
@@ -650,7 +650,7 @@ Light:
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
   m_ForceVisible: 0
-  m_ShadowRadius: 0
+  m_ShapeRadius: 0
   m_ShadowAngle: 0
   m_LightUnit: 1
   m_LuxAtDistance: 1
@@ -954,6 +954,7 @@ MonoBehaviour:
   - {fileID: 553650123114064981, guid: f9cc9cd405f010c4486e8507406c9729, type: 3}
   - {fileID: 156413169035855480, guid: e311412b87966f94a99337366ac1ef4c, type: 3}
   - {fileID: 4211867640840647439, guid: 3766c18d83e591d4f9d69ea2bc79d8b6, type: 3}
+  - {fileID: 8033129094260535267, guid: 3f3f3b419ff3309408ed98c1558364f5, type: 3}
   selected: 0
 --- !u!1 &1684995639
 GameObject:
@@ -1039,6 +1040,12 @@ MonoBehaviour:
     feedbacks:
       m_PersistentCalls:
         m_Calls: []
+  playerHit:
+    hitstop: 0.03
+    shake: 0.15
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
   goal:
     hitstop: 0.12
     shake: 0.8
@@ -1054,6 +1061,55 @@ MonoBehaviour:
   matchEnd:
     hitstop: 0
     shake: 0.3
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  ultraShot:
+    hitstop: 0.28
+    shake: 0.9
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  ultraHit:
+    hitstop: 0.15
+    shake: 0.7
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  mangaContrast: 70
+  canThrow:
+    hitstop: 0
+    shake: 0.12
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  canWallHit:
+    hitstop: 0
+    shake: 0.18
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  canPlayerHit:
+    hitstop: 0.05
+    shake: 0.45
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  cartTrap:
+    hitstop: 0.05
+    shake: 0.4
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  firecrackerBeforeExplosion:
+    hitstop: 0.09
+    shake: 0
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  firecrackerExplosion:
+    hitstop: 0
+    shake: 0.85
     feedbacks:
       m_PersistentCalls:
         m_Calls: []
@@ -1150,6 +1206,7 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
+  m_UseReflectionProbes: 0
   m_AdditionalShaderChannelsFlag: 0
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
@@ -1243,6 +1300,7 @@ MonoBehaviour:
       m_Interactions: 
       m_SingletonActionBindings: []
       m_Flags: 0
+      m_Priority: 0
     m_Reference: {fileID: 0}
   m_PlayerPrefab: {fileID: 3457388693493309376, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
   m_SplitScreen: 0

@@ -1,0 +1,571 @@
+fileFormatVersion: 2
+guid: 2c1350499e68f6341b3378f858d09b6d
+ModelImporter:
+  serializedVersion: 24600
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ampoule_Morte
+    second: {fileID: 2100000, guid: 1ad8faeba486c1741b89e44903252929, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Antenne
+    second: {fileID: 2100000, guid: 3b3b8fbed8547454694f2af9d4c37a99, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bache
+    second: {fileID: 2100000, guid: 6ee3b49b41aa0b44aad97fa3433f1fa5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Barriere_Blanc
+    second: {fileID: 2100000, guid: d412c8ac06e411847991821fe5c6bcdb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Barriere_Rouge
+    second: {fileID: 2100000, guid: 362a28ec362fd624eba5bb5e82a4d98d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Beton_1950
+    second: {fileID: 2100000, guid: bbc5844912f23534ca76fc2fd2e59a98, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Beton_Bloc
+    second: {fileID: 2100000, guid: 9a60d4817ae677543a96441f1111a9e9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Beton_Bloc_Sombre
+    second: {fileID: 2100000, guid: bc5dfc2d8d6d08449bf2037016d915a7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Beton_Rue
+    second: {fileID: 2100000, guid: 9190ba68879f6344591e8fc300572b71, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Beton_Terrain
+    second: {fileID: 2100000, guid: 43e14a9295d87184188ba9ed9fe15c39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bois_Sombre
+    second: {fileID: 2100000, guid: 5832fd12c3182ab4f826c564d453d1ca, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bois_Vieux
+    second: {fileID: 2100000, guid: eb22e0493bba14b418efd2d9d8f807f6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bordure
+    second: {fileID: 2100000, guid: 5c12d99beadea4942ac97ae4df35a49e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Caoutchouc
+    second: {fileID: 2100000, guid: 1a4292e914328e846bc763dcdb84f0ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Clim
+    second: {fileID: 2100000, guid: 97d7289175daf3046b1c02c72ced749a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Coffret
+    second: {fileID: 2100000, guid: 04075eb88f2baba4a9ff995dea7aba5e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cone_Orange
+    second: {fileID: 2100000, guid: 0752009c88397324abbb0702b0109eff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Conteneur
+    second: {fileID: 2100000, guid: db240a15fd3d71642a9c49b59cf7f213, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Conteneur_Interieur
+    second: {fileID: 2100000, guid: c7963d44f42f4f546b52dfe505e58d6e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Conteneur_Rouille
+    second: {fileID: 2100000, guid: 9cf1c206a3a98cb44a3118826e74d283, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Coulure
+    second: {fileID: 2100000, guid: 3fe14d393554f36429b486c76d58d90a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Crepi_Ocre
+    second: {fileID: 2100000, guid: 62bfecb285e69c344ad009842c6bb670, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Echafaudage
+    second: {fileID: 2100000, guid: 9053f1c060282f24ea53d96a05277093, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Encadrement
+    second: {fileID: 2100000, guid: 318d8979291a7c741b326d6afe33cd59, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Enduit_Creme
+    second: {fileID: 2100000, guid: 137a7008e9fdfca4da584bf5b8d195f8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Enduit_Gris
+    second: {fileID: 2100000, guid: db8626334ff7a004f930d9c7604c3c5a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Enduit_Rapiece
+    second: {fileID: 2100000, guid: 7c6a15ecbd6d44f41abdadfde4cd35ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Enduit_Rose_Passe
+    second: {fileID: 2100000, guid: 3f28a4fdb655c094597608d3b409417c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Enduit_Sable
+    second: {fileID: 2100000, guid: 061b9c07b9c03af47be03445ec9dac64, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fer_Forge
+    second: {fileID: 2100000, guid: 86abe46357fb83d4292d40d3c7a7e85a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Feuillage
+    second: {fileID: 2100000, guid: b324f4a114e543444a93e0b4c24bed21, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Feuillage_Clair
+    second: {fileID: 2100000, guid: 216a3eeabadea68439362cbb10820a3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Feuillage_Sombre
+    second: {fileID: 2100000, guid: 4bfed29909e581a478cf9b92ab95bc63, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fil
+    second: {fileID: 2100000, guid: e2a3cea47aeb13148923ed32bafbc86c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fissure
+    second: {fileID: 2100000, guid: c17803f5c6280fb48bfc7a4b7522334a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fonte
+    second: {fileID: 2100000, guid: ca386aa9a93045143bae5421f662eecf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gaz_Jaune
+    second: {fileID: 2100000, guid: f773d8f190bf7aa4587095475d7e2ec5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Genoise
+    second: {fileID: 2100000, guid: 81d8f14982746ca43a7c1ed773893a5a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Goudron
+    second: {fileID: 2100000, guid: 6ff56bfdb54eee24f92f00a220aea401, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Goudron_Vieux
+    second: {fileID: 2100000, guid: fa7d00e4efd52ee45b90334096125da0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Herbe
+    second: {fileID: 2100000, guid: ce9099acc0d23e2418da49db48391e9f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Herbe_Seche
+    second: {fileID: 2100000, guid: 5839650dc1586b549aaaf9bdc0d5bba1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Joint
+    second: {fileID: 2100000, guid: f8461bba9afee06458f3d84cc93d4ead, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lierre
+    second: {fileID: 2100000, guid: d96573217047e3143857567e56d99d35, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Menuiserie
+    second: {fileID: 2100000, guid: 32211df93b0258a4e8bfa0725baedd32, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Metal
+    second: {fileID: 2100000, guid: c9865bdd6a12f7e4585e3e9abd2c2eef, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Metal_Clair
+    second: {fileID: 2100000, guid: b6ff5945621df2a489114428103792f1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PVC
+    second: {fileID: 2100000, guid: c37ca2090f93c3e459256ad3124a2a2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Panneau_Blanc
+    second: {fileID: 2100000, guid: 395610e4113470045a95299c326ee2d5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Panneau_Bleu
+    second: {fileID: 2100000, guid: e2f3f42acca58e949b696e17df338ecd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Panneau_Jaune
+    second: {fileID: 2100000, guid: 3648660cc8d907146af1be2b7d2e7de9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Panneau_Rouge
+    second: {fileID: 2100000, guid: bd25dc856a2f5514a9268bd3f8fa516e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Parabole
+    second: {fileID: 2100000, guid: 940dc7f4880bd384aa3006fa403523e0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pave
+    second: {fileID: 2100000, guid: c560817bc75dff54791d7f39eb1df9a3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pave_Clair
+    second: {fileID: 2100000, guid: af676867611bfef4c8a6a49d443f7102, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pave_Sombre
+    second: {fileID: 2100000, guid: 01e1f895d3cba924ca7a787e9c2214de, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Peinture_Ecaillee
+    second: {fileID: 2100000, guid: b66de8fb5b5ae7b49a15fc1f10708ffa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pierre
+    second: {fileID: 2100000, guid: 9496fc697ad158842b68ade6ed10850f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pierre_Apparente
+    second: {fileID: 2100000, guid: 958c047cb63c0d644901f3b5c6f0f341, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Planche
+    second: {fileID: 2100000, guid: ac9c68eba63816b48a027f1c09ba5c80, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plante
+    second: {fileID: 2100000, guid: dd869af04c5351a43a92ee4d8ec51a50, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plaque_Egout
+    second: {fileID: 2100000, guid: 103118cbf7c5a454593a3a4ef7259980, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Porte_Metal
+    second: {fileID: 2100000, guid: 19d42addfb76285438e9171b32661cc5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pot
+    second: {fileID: 2100000, guid: efab348787c2650459e41775c842b5a7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Poubelle_Jaune
+    second: {fileID: 2100000, guid: 5ef52f85c7d8c9c45a925e208ac0b9e9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Poubelle_Vert
+    second: {fileID: 2100000, guid: 370f34db0a150b64bae3b2664d859649, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rideau_Fer
+    second: {fileID: 2100000, guid: 152965736ff32e245b9a11087bbbecc1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rouille
+    second: {fileID: 2100000, guid: 035b7dfe3076a7947b8788a44d26e565, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rouille_Claire
+    second: {fileID: 2100000, guid: d9fb1c4321052d640a953b623d17bcb7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Salissure
+    second: {fileID: 2100000, guid: 02576f4f6fce49a46bbdd49f78d2d070, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Scotch
+    second: {fileID: 2100000, guid: c94153a5e463b90409054d29acb383d3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sodium
+    second: {fileID: 2100000, guid: 0c51c8c093286a44f8242c57be6e58e5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Soubassement
+    second: {fileID: 2100000, guid: 9f5fd9410b59f1844a08fbdeaaada289, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tache
+    second: {fileID: 2100000, guid: 8ba10a74e5546634da62c93577ba8d67, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Terre
+    second: {fileID: 2100000, guid: 808f4a9c0b03f714297a8955bbb8a564, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Toit_Plat
+    second: {fileID: 2100000, guid: 6595db4abff99184997f6434f129f765, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tronc
+    second: {fileID: 2100000, guid: 27dd29bc8d448ce44accb415694c3336, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Trottoir
+    second: {fileID: 2100000, guid: a1123d6020bb82d458881033f018cb9c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Trou
+    second: {fileID: 2100000, guid: a4335dcf09757ef4fa153a460d38b142, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tuile
+    second: {fileID: 2100000, guid: 3b07d7f471061654a9adb81b2a13326d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tuile_Delavee
+    second: {fileID: 2100000, guid: 7e11a24d96acedb4a94923850a058b84, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tuile_Vieille
+    second: {fileID: 2100000, guid: c621dd01077325b418cb1334bfcc6292, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Verre_Lampe
+    second: {fileID: 2100000, guid: 2d191a045d3ed0540b3acc7551200095, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vitre
+    second: {fileID: 2100000, guid: 93ee352ffb3af634c89f0cce2ed2a249, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vitre_Sale
+    second: {fileID: 2100000, guid: d05ad111f0874eb4db84ab7a22f58866, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Volet_Bleu_Passe
+    second: {fileID: 2100000, guid: f58081c1000b76744b269fc4287872dd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Volet_Brun_Passe
+    second: {fileID: 2100000, guid: 12f78f7c9e58fdf479cbf25c007fe267, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Volet_Gris_Passe
+    second: {fileID: 2100000, guid: aa70e972eca40514eb3061d38de33813, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Volet_Roulant
+    second: {fileID: 2100000, guid: 9487ba2478bdf504e87c414fc2031426, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Volet_Vert_Passe
+    second: {fileID: 2100000, guid: 94de3b693e73f1c49b8c77e8f67efa7a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Zinc
+    second: {fileID: 2100000, guid: 3e9815970ccff7b45af8ed5d16b2718a, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 0
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 0
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    preBakeConvexCollisionMesh: 0
+    preBakeTriangleCollisionMesh: 0
+    importPhysicalCameras: 1
+    importVisibility: 1
+    importBlendShapes: 0
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 0
+  referencedClips: []
+  importAnimation: 0
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 0
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  importBlendShapeDeformPercent: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

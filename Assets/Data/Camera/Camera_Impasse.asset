@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7b99cd50642b7e24abf139d1e91a32d4, type: 3}
+  m_Name: Camera_Impasse
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.CameraRig.CameraProfile
+  displayName: Impasse
+  description: "Vue de la map Impasse : plong\xE9e en perspective, presque centr\xE9e sur le terrain, zoom proche du max ; on voit la rue autour des blocs."
+  data:
+    pitch: 58
+    yaw: 0
+    orthographic: 0
+    fieldOfView: 55
+    puckWeight: 0.4
+    padding: 2.5
+    minSize: 7.4
+    maxSize: 8
+    lookAhead: 0.1
+    arenaAnchor: 0.85
+    arenaZoom: 0.6
+    zoomOutToArena: 0
+    ignoreKnockedOutPlayers: 0
+    followSmoothTime: 0.3
+    zoomSmoothTime: 0.5
+    clampToBounds: 0
+    useArenaBounds: 1
+    boundsWidth: 20
+    boundsDepth: 13
+    maxShakeOffset: 0.5
+    maxShakeRoll: 2
+    shakeFrequency: 22
+    traumaDecay: 1.6
+  mixWeights: []

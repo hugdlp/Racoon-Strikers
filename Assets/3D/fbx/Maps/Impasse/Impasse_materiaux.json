@@ -1,0 +1,823 @@
+{
+ "materials": [
+  {
+   "name": "Ampoule_Morte",
+   "color": [
+    0.36,
+    0.34,
+    0.29
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Antenne",
+   "color": [
+    0.5,
+    0.51,
+    0.52
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bache",
+   "color": [
+    0.84,
+    0.86,
+    0.88
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Barriere_Blanc",
+   "color": [
+    0.93,
+    0.93,
+    0.93
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Barriere_Rouge",
+   "color": [
+    0.82,
+    0.14,
+    0.11
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Beton_1950",
+   "color": [
+    0.82,
+    0.81,
+    0.77
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Beton_Bloc",
+   "color": [
+    0.74,
+    0.73,
+    0.7
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Beton_Bloc_Sombre",
+   "color": [
+    0.6,
+    0.59,
+    0.56
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Beton_Rue",
+   "color": [
+    0.55,
+    0.54,
+    0.5
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Beton_Terrain",
+   "color": [
+    0.59,
+    0.58,
+    0.54
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bois_Sombre",
+   "color": [
+    0.25,
+    0.19,
+    0.14
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bois_Vieux",
+   "color": [
+    0.38,
+    0.32,
+    0.26
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bordure",
+   "color": [
+    0.7,
+    0.68,
+    0.63
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Caoutchouc",
+   "color": [
+    0.08,
+    0.08,
+    0.08
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Clim",
+   "color": [
+    0.8,
+    0.8,
+    0.77
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Coffret",
+   "color": [
+    0.78,
+    0.77,
+    0.72
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Cone_Orange",
+   "color": [
+    0.95,
+    0.42,
+    0.08
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Conteneur",
+   "color": [
+    0.27,
+    0.38,
+    0.46
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Conteneur_Interieur",
+   "color": [
+    0.17,
+    0.21,
+    0.24
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Conteneur_Rouille",
+   "color": [
+    0.42,
+    0.24,
+    0.13
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Coulure",
+   "color": [
+    0.56,
+    0.55,
+    0.51
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Crepi_Ocre",
+   "color": [
+    0.72,
+    0.6,
+    0.44
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Echafaudage",
+   "color": [
+    0.62,
+    0.63,
+    0.65
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Encadrement",
+   "color": [
+    0.86,
+    0.85,
+    0.8
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Creme",
+   "color": [
+    0.8,
+    0.75,
+    0.62
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Gris",
+   "color": [
+    0.66,
+    0.64,
+    0.59
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Rapiece",
+   "color": [
+    0.85,
+    0.82,
+    0.74
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Rose_Passe",
+   "color": [
+    0.76,
+    0.64,
+    0.56
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Sable",
+   "color": [
+    0.74,
+    0.67,
+    0.53
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fer_Forge",
+   "color": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Feuillage",
+   "color": [
+    0.22,
+    0.33,
+    0.14
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Feuillage_Clair",
+   "color": [
+    0.33,
+    0.43,
+    0.19
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Feuillage_Sombre",
+   "color": [
+    0.14,
+    0.23,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fil",
+   "color": [
+    0.04,
+    0.04,
+    0.04
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fissure",
+   "color": [
+    0.3,
+    0.29,
+    0.27
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fonte",
+   "color": [
+    0.22,
+    0.22,
+    0.23
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gaz_Jaune",
+   "color": [
+    0.82,
+    0.66,
+    0.18
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Genoise",
+   "color": [
+    0.7,
+    0.5,
+    0.38
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Goudron",
+   "color": [
+    0.16,
+    0.16,
+    0.17
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Goudron_Vieux",
+   "color": [
+    0.26,
+    0.26,
+    0.26
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Herbe",
+   "color": [
+    0.36,
+    0.44,
+    0.2
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Herbe_Seche",
+   "color": [
+    0.58,
+    0.54,
+    0.33
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Joint",
+   "color": [
+    0.33,
+    0.32,
+    0.3
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Lierre",
+   "color": [
+    0.15,
+    0.26,
+    0.12
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Menuiserie",
+   "color": [
+    0.8,
+    0.79,
+    0.74
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Metal",
+   "color": [
+    0.26,
+    0.27,
+    0.29
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Metal_Clair",
+   "color": [
+    0.66,
+    0.67,
+    0.68
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "PVC",
+   "color": [
+    0.78,
+    0.77,
+    0.72
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Panneau_Blanc",
+   "color": [
+    0.95,
+    0.95,
+    0.95
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Panneau_Bleu",
+   "color": [
+    0.1,
+    0.25,
+    0.6
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Panneau_Jaune",
+   "color": [
+    0.96,
+    0.76,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Panneau_Rouge",
+   "color": [
+    0.8,
+    0.1,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Parabole",
+   "color": [
+    0.82,
+    0.82,
+    0.79
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pave",
+   "color": [
+    0.5,
+    0.47,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pave_Clair",
+   "color": [
+    0.6,
+    0.57,
+    0.51
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pave_Sombre",
+   "color": [
+    0.4,
+    0.38,
+    0.35
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Peinture_Ecaillee",
+   "color": [
+    0.28,
+    0.32,
+    0.29
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pierre",
+   "color": [
+    0.79,
+    0.73,
+    0.61
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pierre_Apparente",
+   "color": [
+    0.6,
+    0.53,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Planche",
+   "color": [
+    0.55,
+    0.45,
+    0.32
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Plante",
+   "color": [
+    0.27,
+    0.4,
+    0.21
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Plaque_Egout",
+   "color": [
+    0.15,
+    0.15,
+    0.16
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Porte_Metal",
+   "color": [
+    0.3,
+    0.34,
+    0.35
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Pot",
+   "color": [
+    0.66,
+    0.36,
+    0.23
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Poubelle_Jaune",
+   "color": [
+    0.9,
+    0.75,
+    0.15
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Poubelle_Vert",
+   "color": [
+    0.2,
+    0.38,
+    0.24
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Rideau_Fer",
+   "color": [
+    0.47,
+    0.49,
+    0.5
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Rouille",
+   "color": [
+    0.34,
+    0.19,
+    0.11
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Rouille_Claire",
+   "color": [
+    0.5,
+    0.31,
+    0.19
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Salissure",
+   "color": [
+    0.5,
+    0.46,
+    0.39
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Scotch",
+   "color": [
+    0.2,
+    0.22,
+    0.28
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Sodium",
+   "color": [
+    1.0,
+    0.62,
+    0.25
+   ],
+   "emission": 3.0
+  },
+  {
+   "name": "Soubassement",
+   "color": [
+    0.52,
+    0.5,
+    0.46
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tache",
+   "color": [
+    0.45,
+    0.44,
+    0.4
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Terre",
+   "color": [
+    0.45,
+    0.36,
+    0.27
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Toit_Plat",
+   "color": [
+    0.5,
+    0.5,
+    0.48
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tronc",
+   "color": [
+    0.45,
+    0.43,
+    0.38
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Trottoir",
+   "color": [
+    0.58,
+    0.56,
+    0.52
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Trou",
+   "color": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tuile",
+   "color": [
+    0.7,
+    0.4,
+    0.28
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tuile_Delavee",
+   "color": [
+    0.72,
+    0.53,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tuile_Vieille",
+   "color": [
+    0.58,
+    0.38,
+    0.29
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Verre_Lampe",
+   "color": [
+    0.74,
+    0.71,
+    0.6
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Vitre",
+   "color": [
+    0.11,
+    0.13,
+    0.15
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Vitre_Sale",
+   "color": [
+    0.3,
+    0.32,
+    0.31
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Volet_Bleu_Passe",
+   "color": [
+    0.5,
+    0.58,
+    0.63
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Volet_Brun_Passe",
+   "color": [
+    0.48,
+    0.37,
+    0.3
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Volet_Gris_Passe",
+   "color": [
+    0.63,
+    0.65,
+    0.63
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Volet_Roulant",
+   "color": [
+    0.74,
+    0.74,
+    0.71
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Volet_Vert_Passe",
+   "color": [
+    0.47,
+    0.55,
+    0.49
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Zinc",
+   "color": [
+    0.58,
+    0.6,
+    0.61
+   ],
+   "emission": 0.0
+  }
+ ]
+}

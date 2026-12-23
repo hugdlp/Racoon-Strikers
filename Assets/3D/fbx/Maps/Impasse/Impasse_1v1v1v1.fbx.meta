@@ -497,6 +497,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Sol_Droite_1v1v1v1
+    second: {fileID: 2100000, guid: 506f236021386994ba17f5716b1c8585, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sol_Gauche_1v1v1v1
+    second: {fileID: 2100000, guid: 5f1582418c9abd34bbe0e8cf894e2c1e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Sol_Haut_1v1v1v1
     second: {fileID: 2100000, guid: ec149cce11ab4284bb6b64baff7bfdf3, type: 2}
   - first:

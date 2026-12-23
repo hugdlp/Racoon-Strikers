@@ -1,5 +1,5 @@
 """
-Versions de l'Impasse pour les autres modes : 2v2 (rue élargie), 1v1v1 et 1v1v1v1 (la rue devient une petite place).
+Versions de l'Impasse pour les autres modes : 2v2 (rue élargie), 1v1v1 et 1v1v1v1 (une place en travaux, maisons tout autour : place.py).
 
   blender -b Blender/Maps/Impasse/Impasse.blend --python Blender/Maps/Impasse/variantes.py -- 2v2
   (options : --recomposer refait toutes les barricades ; --sortie <dossier> écrit ailleurs, pour essayer)
@@ -10,7 +10,7 @@ terrain) et pose ce qui est propre au mode, dans la collection « Impasse_<mode>
   objet). Elles sont composées une seule fois, avec des COPIES des blocs de l'Impasse 1v1 ; au passage suivant le script reprend
   celles du fichier. Pour en recomposer un mur : supprimer sa collection. « Contexte » = le décor lié à Impasse.blend, à titre indicatif.
 - Assets/3D/fbx/Maps/Impasse/Impasse_<mode>.fbx : seulement ce qui change ; Impasse_<mode>_decor.json : les objets d'Impasse.fbx à
-  reprendre tels quels, avec leur décalage (lu par MapArenaBuilder). Une maison retouchée dans Impasse.blend suit donc partout.
+  reprendre tels quels, avec leur décalage et leur rotation (lu par MapArenaBuilder). Une maison retouchée dans Impasse.blend suit donc partout.
 - sol_<mode>.json : le terrain ; s'il a changé, peindre_textures.py --variante <mode> repeint le sol (Python du système).
 Repère : l'écran de la caméra du jeu a le haut vers -Y et la gauche vers +X. Dimensions : arènes génériques (Blender/Maps/_Ref).
 """
@@ -39,20 +39,25 @@ BLENDS = SORTIE or ICI
 
 # dx : façades écartées de chaque côté ; dy : ce qui est au-dessus du terrain recule d'autant
 # côtés : (angle de la normale vers l'extérieur, distance au centre, équipe qui défend le but ou None, cage « haute » ou « basse »)
-# Une cage basse n'a pas de plateau : en bas de l'écran il cacherait la ligne de but
+# place : maisons tout autour et rues entre les buts (place.py), au lieu de la rue élargie
 G, D, H, B = 0, 180, -90, 90
 VARIANTES = {
     "2v2": dict(dx=1.85, dy=1.23, cotes=[(G, 9.5, 0, "haute"), (D, 9.5, 1, "haute"), (H, 6.3, None, None), (B, 6.3, None, None)],
                 trou=(-1.35, -9.48, 0.36), fleche=-1, panneau=None),
-    "1v1v1": dict(dx=0.0, dy=0.0, cotes=[(H, 7.5, 0, "haute"), (30, 7.5, 1, "basse"), (150, 7.5, 2, "basse"),
+    "1v1v1": dict(dx=0.0, dy=0.0, cotes=[(H, 7.5, 0, "haute"), (30, 7.5, 1, "haute"), (150, 7.5, 2, "haute"),
                                          (-30, 7.5, None, None), (-150, 7.5, None, None), (B, 7.5, None, None)],
-                  trou=(-5.3, -9.15, 0.36), fleche=1, panneau=(3.95, -10.3), sans=("Fil_Baskets",), sol=(-9.7, 10.2)),
-    "1v1v1v1": dict(dx=0.35, dy=0.0, cotes=[(G, 8.0, 0, "haute"), (B, 8.0, 1, "basse"), (D, 8.0, 2, "haute"), (H, 8.0, 3, "haute"),
+                  trou=(-8.2, -6.0, 0.36), fleche=1, panneau=None, place=True, sol=(-9.1, 11.7)),
+    "1v1v1v1": dict(dx=0.0, dy=0.0, cotes=[(G, 8.0, 0, "haute"), (B, 8.0, 1, "haute"), (D, 8.0, 2, "haute"), (H, 8.0, 3, "haute"),
                                             (45, 8.0, None, None), (135, 8.0, None, None), (-45, 8.0, None, None), (-135, 8.0, None, None)],
-                    trou=(-5.1, -9.0, 0.36), fleche=1, panneau=(4.1, -10.6), sans=("Fil_Baskets",), sol=(-9.7, 10.9)),
+                    trou=(-7.3, -8.2, 0.36), fleche=1, panneau=None, place=True, sol=(-9.1, 11.7)),
 }
 V = VARIANTES[MODE]
 DX, DY = V["dx"], V["dy"]
+PLACE = V.get("place", False)
+sys.dont_write_bytecode = True
+sys.path.insert(0, ICI)
+import place         # noqa: E402
+sys.path.pop(0)
 EQUIPES = ("Bleu", "Rouge", "Vert", "Jaune")
 BOMBES = {"Vert": (0.035, 0.52, 0.075), "Jaune": (0.92, 0.56, 0.018)}      # linéaire ; bleu et rouge viennent d'Impasse.blend
 BUT, FLANC, BOUCHE, FOND = 1.65, 2.65, 1.005, 2.661                        # demi-ouverture, demi-largeur, profondeurs depuis la ligne
@@ -219,7 +224,7 @@ variante.children.link(decor)
 c_barr = bpy.data.collections["Barricades"]
 barricades = objets(c_barr)
 a_part = {"Rue", "Goudron_Rapiecages", "Cage_Gauche", "Cage_Droite"} | set(V.get("sans", ()))
-REPRIS = []            # (nom, dx, dy) : objets d'Impasse.fbx repris tels quels
+REPRIS = []            # (nom, dx, dy, rotation, objet) : objets d'Impasse.fbx repris tels quels
 
 
 def libre(x0, x1, y0, y1):
@@ -227,7 +232,7 @@ def libre(x0, x1, y0, y1):
     return not any(interdit(*p, -0.12) for p in pts)
 
 
-for nom, o in sorted(BASE.items()):
+for nom, o in [] if PLACE else sorted(BASE.items()):
     if o in barricades or nom in a_part:
         continue
     batiment = any(o.name in c.objects for c in bpy.data.collections["Batiments"].children)
@@ -254,13 +259,46 @@ for nom, o in sorted(BASE.items()):
     if change:
         decor.objects.link(o)
     else:
-        REPRIS.append((nom, d.x, d.y))
+        REPRIS.append((nom, d.x, d.y, 0, o))
         o.location += d
+
+if PLACE:
+    PLAN = place.PLANS[MODE]
+    maisons = place.placer(PLAN, next(c.a for c in COTES if c.equipe is not None), BASE)
+    kits = place.habillages(sorted({m.code for m in maisons}), BASE, scene)
+    c_maisons = bpy.data.collections.new("Maisons " + MODE)
+    variante.children.link(c_maisons)
+
+    def reprendre(nom, M):
+        """Copie d'un objet d'Impasse.fbx, déplacée par M"""
+        ob = BASE[nom].copy()
+        ob.matrix_world = M @ BASE[nom].matrix_world
+        scene.collection.objects.link(ob)
+        REPRIS.append((nom, M.translation.x, M.translation.y, math.degrees(M.to_euler().z), ob))
+
+    for m in maisons:
+        racine = place.MAISONS[m.code][0]
+        for nom in [n for n in sorted(BASE) if n.startswith(racine + "_")] + list(place.EN_PLUS.get(m.code, ())):
+            reprendre(nom, m.M)
+        for k in kits[m.code]:
+            ob = k.copy()
+            ob.matrix_world = m.M @ k.matrix_world
+            c_maisons.objects.link(ob)
+    # Pas de trottoir sur le terrain, ses barricades ni dans les cages
+    bornes = []
+    k_ = [Cote(c.angle, c.a + 1.35, None, None) for c in COTES]
+    tri_ = sorted(k_, key=lambda c: c.angle % 360)
+    for a, b in zip(tri_, tri_[1:] + tri_[:1]):
+        det = a.n.x * b.n.y - a.n.y * b.n.x
+        bornes.append(((a.a * b.n.y - b.a * a.n.y) / det, (a.n.x * b.a - b.n.x * a.a) / det))
+    cages_ = [[c.repere() @ Vector((u, d, 0)) for u, d in ((-FLANC - 0.12, -1), (FLANC + 0.12, -1), (FLANC + 0.12, d_), (-FLANC - 0.12, d_))]
+              for c in COTES if c.equipe is not None for d_ in [FOND + 0.04 + (place.RECUL_BAS if c.n.y > 0.9 else 0)]]
+    decor.objects.link(place.trottoirs(maisons, [bornes] + cages_, "Trottoirs_" + MODE))
 
 # ------------------------------------------------------------------------------------------------ sol
 base_sol = json.load(open(os.path.join(ICI, "sol.json"), encoding="utf-8"))
 SX, SY0 = 10.0 + DX, -29.0 - DY
-COUPE, SY1 = V.get("sol", (-9.0, 11.0) if DY < 1 else (-10.1, 11.0))      # y de la coupure entre les deux images du sol (jamais dans la bouche d'égout)
+COUPE, SY1 = V.get("sol", (-10.1, 11.0))      # y de la coupure entre les deux images du sol (jamais dans la bouche d'égout)
 TROU = V["trou"]
 T0 = base_sol["trou"]
 
@@ -281,6 +319,11 @@ SOL = {"zone": [-SX, SX, SY0, SY1], "coupe": COUPE, "ppm": 4096 / (2 * SX), "med
        "cotes": [{"angle": c.angle, "a": c.a, "h": round(c.h, 4), "equipe": c.equipe} for c in COTES],
        "bandes": [c.angle for c in COTES if c.equipe is None],
        "fichiers": {f"Sol_Bas_{MODE}": [-SX, SX, COUPE, SY1], f"Sol_Haut_{MODE}": [-SX, SX, SY0, COUPE]}, "rapiecages": patchs}
+if PLACE:                  # le terrain au milieu (détaillé), la bande du haut et les rues de chaque côté
+    SX, TX, SY0 = 18.5, 10.35, -14.0
+    SOL.update(zone=[-SX, SX, SY0, SY1], ppm=4096 / (2 * TX), place=True,
+               fichiers={f"Sol_Bas_{MODE}": [-TX, TX, COUPE, SY1], f"Sol_Haut_{MODE}": [-TX, TX, SY0, COUPE],
+                         f"Sol_Gauche_{MODE}": [TX, SX, SY0, SY1], f"Sol_Droite_{MODE}": [-SX, -TX, SY0, SY1]})
 SOL_JSON = os.path.join(BLENDS, f"sol_{MODE}.json")
 sol_avant = open(SOL_JSON, encoding="utf-8").read() if os.path.exists(SOL_JSON) else ""
 with open(SOL_JSON, "w", encoding="utf-8", newline="\n") as f:
@@ -306,15 +349,17 @@ for coul, rvb in BOMBES.items():
     materiau("Bombe_" + coul, "Bombe_Bleu", rvb)
     materiau("D_Bombe__" + coul, "D_Bombe__Bleu", rvb)
 
-CANIVEAUX = [(8.75, 9.75, 6.07, 23.37), (-9.95, -8.95, 6.07, 23.37), (6.8, 8.6, -23.37, -6.07), (-7.75, -6.15, -23.37, -6.07)]
+CANIVEAUX = [] if PLACE else [(8.75, 9.75, 6.07, 23.37), (-9.95, -8.95, 6.07, 23.37), (6.8, 8.6, -23.37, -6.07), (-7.75, -6.15, -23.37, -6.07)]
 CANIVEAUX = [(*(q for q in (f_xy(a, c)[0], f_xy(b, c)[0])), f_xy(a, c)[1], f_xy(a, d)[1]) for a, b, c, d in CANIVEAUX]
 h_ = TROU[2] + 0.12
 xs = sorted({-48.37, 48.37, -SX, SX, TROU[0] - h_, TROU[0] + h_} | {q for c in CANIVEAUX for q in c[:2]})
-ys = sorted({-46.37, 23.37, SY1, COUPE, -25.6 - DY, TROU[1] - h_, TROU[1] + h_} | {q for c in CANIVEAUX for q in c[2:]})
+if PLACE:
+    xs = sorted({*xs, -TX, TX})
+HAUT_SOL = SY0 if PLACE else -25.6 - DY
+ys = sorted({-46.37, 23.37, SY1, COUPE, HAUT_SOL, TROU[1] - h_, TROU[1] + h_} | {q for c in CANIVEAUX for q in c[2:]})
 me = bpy.data.meshes.new("Rue_" + MODE)
-noms_sol = ("Goudron_Use", f"Sol_Bas_{MODE}", f"Sol_Haut_{MODE}")
-for n, mod in zip(noms_sol, ("Goudron_Use", "Sol_Bas", "Sol_Haut")):
-    me.materials.append(materiau(n, mod))
+for n in ("Goudron_Use", *SOL["fichiers"]):
+    me.materials.append(materiau(n, n if n == "Goudron_Use" else "Sol_Bas" if n.startswith("Sol_Bas") else "Sol_Haut"))
 bm = bmesh.new()
 grille = [[bm.verts.new((x, y, 0)) for y in ys] for x in xs]
 for i in range(len(xs) - 1):
@@ -322,7 +367,7 @@ for i in range(len(xs) - 1):
         cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
         if any(a < cx < b and c < cy < d for a, b, c, d in CANIVEAUX):
             continue
-        mi = (1 if cy > COUPE else 2) if abs(cx) < SX and -25.6 - DY < cy < SY1 else 0
+        mi = next((k for k, (a, b, c, d) in enumerate(SOL["fichiers"].values(), 1) if a < cx < b and max(c, HAUT_SOL) < cy < d), 0)
         if abs(cx - TROU[0]) < 0.05 and abs(cy - TROU[1]) < 0.05:         # carreau percé d'un rond
             q = [bm.verts.new((TROU[0] + TROU[2] * math.cos(math.pi * k / 16), TROU[1] + TROU[2] * math.sin(math.pi * k / 16), 0)) for k in range(32)]
             cs = (grille[i + 1][j + 1], grille[i][j + 1], grille[i][j], grille[i + 1][j])
@@ -379,87 +424,42 @@ def recolore(ob, coul):
                     s.material = bpy.data.materials[p + coul]
 
 
-def cage_basse(c, nom):
-    """Cage sans plateau : montants courts, deux lisses, contreplaqué de face, sacs de sable sur les pieds"""
-    bm = bmesh.new()
-    mats, uv = [], bm.loops.layers.uv.new("UV_Decal")
-    M = c.repere()
-    H_ = 0.72
-
-    def mi(n):
-        if n not in mats:
-            mats.append(n)
-        return mats.index(n)
-
-    def boite(u0, u1, d0, d1, z0, z1, mat):
-        r = bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Translation(((u0 + u1) / 2, (d0 + d1) / 2, (z0 + z1) / 2))
-                                  @ Matrix.Diagonal((abs(u1 - u0), abs(d1 - d0), z1 - z0, 1)))
-        for f in {f for v in r["verts"] for f in v.link_faces}:
-            f.material_index = mi(mat)
-
-    def tube(p, q, r=0.024, mat="Echafaudage"):
-        p, q = M @ Vector(p), M @ Vector(q)
-        x = q - p
-        R = x.to_track_quat("Z", "Y").to_matrix().to_4x4()
-        R.translation = (p + q) / 2
-        g = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=r, radius2=r, depth=x.length, matrix=R)
-        for f in {f for v in g["verts"] for f in v.link_faces}:
-            f.material_index = mi(mat)
-
-    f0, f1, U = BOUCHE + 0.04, FOND - 0.05, FLANC - 0.05
-    coul = EQUIPES[c.equipe]
-    for u, d in ((-U, f0), (-BUT - 0.04, f0), (BUT + 0.04, f0), (U, f0), (-U, f1), (-1.3, f1), (0, f1), (1.3, f1), (U, f1)):
-        tube((u, d, 0), (u, d, H_ + 0.12))
-        boite(u - 0.08, u + 0.08, d - 0.08, d + 0.08, 0, 0.012, "Metal")
-        boite(u - 0.045, u + 0.045, d - 0.045, d + 0.045, H_ - 0.03, H_ + 0.03, "Collier")
-    for z in (0.14, H_):
-        tube((-U, f1, z), (U, f1, z))
-        for s in (-1, 1):
-            tube((s * U, f0, z), (s * U, f1, z))
-            tube((s * U, f0, z), (s * (BUT + 0.04), f0, z))
-    tube((-U, f1 + 0.03, 0.16), (0, f1 + 0.03, H_ - 0.04), 0.02)
-    tube((0, f1 + 0.03, H_ - 0.04), (U, f1 + 0.03, 0.16), 0.02)
-    for s in (-1, 1):
-        boite(s * (BUT + 0.018), s * FLANC, BOUCHE - 0.018, BOUCHE, 0.004, H_, "Contreplaque" if s > 0 else "Contreplaque_Gris")
-        tube((s * (BUT + 0.04), f0, 0.012), (s * (BUT + 0.04), f0, H_ + 0.12), 0.027, "Bombe_" + coul)
-        # Trait à la bombe : le long de l'ouverture et sur le chant du dessus, visible d'en haut
-        boite(s * (BUT + 0.018), s * FLANC, BOUCHE - 0.024, BOUCHE + 0.006, H_, H_ + 0.012, "Bombe_" + coul)
-        a, b = BUT + 0.018, BUT + 0.43
-        q = [M @ Vector((s * u, BOUCHE - 0.027, z)) for u, z in ((a, 0.02), (b, 0.02), (b, H_), (a, H_))]
-        t = [(0, 0.08), (0, 1 / 3), (0.4, 1 / 3), (0.4, 0.08)]
-        if s < 0:
-            q, t = q[::-1], t[::-1]
-        f = bm.faces.new([bm.verts.new(p) for p in q])
-        f.material_index = mi("D_Bombe__" + coul)
-        if f.calc_center_median() is not None:
-            f.normal_update()
-            if f.normal.dot(c.n) > 0:
-                f.normal_flip()
-        par_v = {tuple(round(k, 5) for k in p): w for p, w in zip(q, t)}
-        for l in f.loops:
-            l[uv].uv = par_v[tuple(round(k, 5) for k in l.vert.co)]
-    me_ = bpy.data.meshes.new(nom)
-    bm.to_mesh(me_)
-    bm.free()
-    for n in mats:
-        me_.materials.append(bpy.data.materials[n])
-    ob = bpy.data.objects.new(nom, me_)
-    c_cages.objects.link(ob)
-    return ob
+def ecarter_planches(ob, jeu=0.011):
+    """Cage en biais : les joints du plateau, plus fins qu'un pixel, sortiraient en pointillés ; on les ouvre un peu"""
+    ilots = {}
+    for e in place.morceaux(ob):
+        (x0, x1, y0, y1), l, z = e
+        if 2.33 < z < 2.36 and 0.15 < y1 - y0 < 0.26 and x1 - x0 > 1:
+            ilots[(y0 + y1) / 2] = l
+    for m, l in ilots.items():
+        for i in l:
+            v = ob.data.vertices[i]
+            v.co.y += jeu if (ob.matrix_world @ v.co).y < m else -jeu
+    return len(ilots)
 
 
 for c in COTES:
     if c.equipe is None:
         continue
     nom = f"Cage_{EQUIPES[c.equipe]}_{MODE}"
-    if c.cage == "basse":
-        cage_basse(c, nom)
+    if PLACE:                                        # la même cage pour tout le monde
+        M = Matrix.Translation(c.n * (c.a - 7.65 + (place.RECUL_BAS if c.n.y > 0.9 else 0))) @ Matrix.Rotation(math.radians(c.angle), 4, "Z")
+        if EQUIPES[c.equipe] == "Bleu":
+            reprendre("Cage_Gauche", M)
+        else:
+            ob = BASE["Cage_Gauche"].copy()
+            ob.name = nom
+            recolore(ob, EQUIPES[c.equipe])
+            c_cages.objects.link(ob)
+            if c.angle % 90:
+                print(f"[variantes] {nom} : {ecarter_planches(ob)} planches écartées")
+            ob.matrix_world = M @ BASE["Cage_Gauche"].matrix_world
         continue
     source = BASE["Cage_Droite" if c.angle == D else "Cage_Gauche"]
     couleur0 = "Rouge" if c.angle == D else "Bleu"
     if c.angle in (G, D) and EQUIPES[c.equipe] == couleur0:
         source.location += c.n * (c.a - 7.65)
-        REPRIS.append((source.name, *(c.n * (c.a - 7.65)).xy))
+        REPRIS.append((source.name, *(c.n * (c.a - 7.65)).xy, 0, source))
         continue
     ob = source.copy()
     ob.name = nom
@@ -691,6 +691,31 @@ if len(COTES) > 4:
                 P = [R @ p for p in q]
                 lo, hi = (Vector([f(p[j] for p in P) for j in range(3)]) for f in (min, max))
                 ob.matrix_world = Matrix.Translation(s + e * 0.70 - Vector(((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z))) @ R
+# Un bout de chantier en travers de chaque rue de la place, avec des objets du kit
+if PLACE:
+    if "Rues" in DEJA:
+        c_bv.children.link(DEJA["Rues"])
+    else:
+        rues = bpy.data.collections.new("Rues")
+        c_bv.children.link(rues)
+        rues["garder"] = True
+        modeles = {}
+        for b in BLOCS.values():
+            for o, M in b.objets:
+                modeles.setdefault(o.name.split(".")[0], (o, M))
+        for (angle, r), objets_ in zip(PLAN["rues"], place.CHANTIERS):
+            e = direction(angle)
+            S_ = Matrix(((-e.y, e.x, 0, e.x * r), (e.x, e.y, 0, e.y * r), (0, 0, 1, 0), (0, 0, 0, 1)))       # en travers, le long, haut
+            for nom, u, v, rot, *z in objets_:
+                if nom not in modeles:
+                    avertir(f"{nom} absent des barricades")
+                    continue
+                o, M = modeles[nom]
+                R = M.to_3x3().to_4x4()
+                P = [R @ q.co for q in o.data.vertices]
+                lo, hi = (Vector([f(p[i] for p in P) for i in range(3)]) for f in (min, max))
+                copie(o, S_ @ Matrix.Translation((u, v, z[0] if z else 0)) @ Matrix.Rotation(math.radians(rot), 4, "Z")
+                      @ Matrix.Translation((-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, -lo.z)) @ R, rues)
 bpy.context.view_layer.update()
 
 # ------------------------------------------------------------------------------------------------ contrôles
@@ -706,8 +731,8 @@ for nom, c, u0, u1 in murs:
     for a, b_ in trous(objets(coll), c, u0 + 0.02, u1 - 0.02):
         if b_ - a > 0.08:
             avertir(f"{nom} : trou de {(b_ - a) * 100:.0f} cm")
-for o in objets(decor) | {BASE[n] for n, *_ in REPRIS}:         # rien du décor sur le terrain ni dans un but (le fil passe au-dessus)
-    if o.type != "MESH" or o.name.startswith(("Rue", "Goudron", "Caniveaux", "Fil_", "Cage_", "Decalques")):
+for o in objets(decor) | {k[4] for k in REPRIS}:         # rien du décor sur le terrain ni dans un but (le fil passe au-dessus)
+    if o.type != "MESH" or o.name.startswith(("Rue", "Goudron", "Caniveaux", "Fil_", "Cage_", "Decalques", "Salissures", "Trottoirs")):
         continue
     P = [o.matrix_world @ v.co for v in o.data.vertices]
     n = sum(1 for p in P if p.z < 2.0 and interdit(p.x, p.y, -0.45))
@@ -718,7 +743,6 @@ for o in objets(decor) | {BASE[n] for n, *_ in REPRIS}:         # rien du décor
 TEXTURES = os.path.join(RACINE, "Assets", "3D", "fbx", "Maps", "Impasse", "Textures")
 if not SORTIE and (sol_avant != json.dumps(SOL) or not all(os.path.exists(os.path.join(TEXTURES, n + ".png")) for n in SOL["fichiers"])):
     subprocess.run(["python", os.path.join(RACINE, "Blender", "Tools", "peindre_textures.py"), "--variante", MODE], check=True)
-sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(RACINE, "Blender", "Tools"))
 import habiller      # noqa: E402
 sys.path.pop(0)
@@ -727,15 +751,17 @@ habiller.habiller(variante, TEXTURES, sols)
 
 contexte = bpy.data.collections.new("Contexte (Impasse.blend)")
 scene.collection.children.link(contexte)
-for n, *_ in REPRIS:
-    contexte.objects.link(BASE[n])
-    BASE[n].hide_select = True
+for *_, o in REPRIS:
+    contexte.objects.link(o)
+    o.hide_select = True
+    if o.name in scene.collection.objects:
+        scene.collection.objects.unlink(o)
 # Leurs maillages restent dans Impasse.blend (liés) : fichier léger, et une maison retouchée là-bas se met à jour ici
 SOURCE = bpy.data.filepath
 TEMPORAIRE = os.path.join(tempfile.mkdtemp(prefix="impasse_"), NOM + ".blend")   # Blender refuse de lier depuis le fichier ouvert
 bpy.ops.wm.save_as_mainfile(filepath=TEMPORAIRE)
 for sorte in ("meshes", "curves"):
-    obs = [BASE[n] for n, *_ in REPRIS if BASE[n].data.id_type == ("MESH" if sorte == "meshes" else "CURVE")]
+    obs = [k[4] for k in REPRIS if k[4].data.id_type == ("MESH" if sorte == "meshes" else "CURVE")]
     noms = sorted({o.data.name for o in obs})
     with bpy.data.libraries.load(SOURCE, link=True) as (src, dst):
         setattr(dst, sorte, [n for n in noms if n in getattr(src, sorte)])
@@ -750,7 +776,8 @@ for o in [o for o in bpy.data.objects if not o.users_collection]:
     bpy.data.objects.remove(o)
 bpy.data.orphans_purge(do_recursive=True)
 with open(os.path.join(FBX, NOM + "_decor.json"), "w", encoding="utf-8", newline="\n") as f:
-    json.dump({"base": "Impasse.fbx", "objets": [{"nom": n, "x": round(-x, 4), "z": round(-y, 4)} for n, x, y in sorted(REPRIS)]}, f, indent=0, ensure_ascii=False)
+    json.dump({"base": "Impasse.fbx", "objets": [{"nom": n, "x": round(-x, 4), "z": round(-y, 4), **({"ry": round(-r, 4)} if abs(r) > 1e-4 else {})}
+                                                  for n, x, y, r, _ in sorted(REPRIS, key=lambda k: k[:4])]}, f, indent=0, ensure_ascii=False)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(BLENDS, NOM + ".blend"), compress=True, relative_remap=True)
 if not SORTIE:                                   # chemin relatif vers Impasse.blend, une fois le fichier à sa place
     for l in bpy.data.libraries:

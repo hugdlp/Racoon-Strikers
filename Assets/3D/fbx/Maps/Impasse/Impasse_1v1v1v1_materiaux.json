@@ -23,17 +23,6 @@
    "decal": false
   },
   {
-   "name": "Autocollant",
-   "color": [
-    0.5929,
-    0.5894,
-    0.571
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
    "name": "Bac_Gris",
    "color": [
     0.2539,
@@ -166,39 +155,6 @@
    "decal": false
   },
   {
-   "name": "Calcaire",
-   "color": [
-    0.3825,
-    0.3743,
-    0.3515
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
-   "name": "Calcaire_Sombre",
-   "color": [
-    0.2836,
-    0.2756,
-    0.2593
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
-   "name": "Calcaire_Use",
-   "color": [
-    0.3357,
-    0.3276,
-    0.308
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
    "name": "Cannage",
    "color": [
     0.5282,
@@ -325,17 +281,6 @@
     0.6393,
     0.5454,
     0.1776
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
-   "name": "Crasse",
-   "color": [
-    0.17,
-    0.1543,
-    0.1311
    ],
    "emission": 0.0,
    "texture": "",
@@ -540,17 +485,6 @@
    "decal": false
   },
   {
-   "name": "Flaque",
-   "color": [
-    0.0799,
-    0.0788,
-    0.0807
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
    "name": "Fond_Bac",
    "color": [
     0.0428,
@@ -699,17 +633,6 @@
     0.3785,
     0.3594,
     0.2614
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
-   "name": "Joint",
-   "color": [
-    0.2334,
-    0.2276,
-    0.2155
    ],
    "emission": 0.0,
    "texture": "",
@@ -1079,6 +1002,28 @@
    "decal": false
   },
   {
+   "name": "Sol_Droite_1v1v1v1",
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "emission": 0.0,
+   "texture": "Sol_Droite_1v1v1v1",
+   "decal": false
+  },
+  {
+   "name": "Sol_Gauche_1v1v1v1",
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "emission": 0.0,
+   "texture": "Sol_Gauche_1v1v1v1",
+   "decal": false
+  },
+  {
    "name": "Sol_Haut_1v1v1v1",
    "color": [
     1.0,
@@ -1087,28 +1032,6 @@
    ],
    "emission": 0.0,
    "texture": "Sol_Haut_1v1v1v1",
-   "decal": false
-  },
-  {
-   "name": "Tag_Bleu",
-   "color": [
-    0.1265,
-    0.2347,
-    0.4059
-   ],
-   "emission": 0.0,
-   "texture": "",
-   "decal": false
-  },
-  {
-   "name": "Tag_Noir",
-   "color": [
-    0.0549,
-    0.0542,
-    0.0576
-   ],
-   "emission": 0.0,
-   "texture": "",
    "decal": false
   },
   {

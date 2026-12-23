@@ -671,7 +671,7 @@ def sol(petit=False, variante=None):
     i = fond * val * np.asarray((0.835, 0.845, 0.85), np.float32)      # gris moyen (le soleil de la scène le réchauffe) : les ratons se détachent dessus
     hors = 1 - use
     if variante is not None:                         # la rue continue sous le terrain élargi : ni marquage ni bitume dessus
-        m = m * hors
+        m = m * (0 if d.get("place") else hors)
     pose(i, m, (0.80, 0.775, 0.70), 0.62)
     j = joint.fin() if variante is None else joint.fin() * hors
     pose(i, j, (0.285, 0.28, 0.278), 0.92)
@@ -696,6 +696,8 @@ def sol(petit=False, variante=None):
     i = np.clip(i, 0, 1)
     coupe = round((y1 - d["coupe"]) * ppm)          # deux fichiers : le terrain (détaillé) et le haut de la rue
     fin = "" if variante is None else "_" + variante
+    if d.get("place"):                               # place : le terrain et les rues autour, un fichier par morceau
+        return {n: i[round((y1 - d_) * ppm):round((y1 - c) * ppm), round((a - x0) * ppm):round((b - x0) * ppm)] for n, (a, b, c, d_) in d["fichiers"].items()}
     return {"Sol_Bas" + fin: i[:coupe], "Sol_Haut" + fin: i[coupe:]}
 
 
@@ -804,6 +806,8 @@ def ecrire(nom, a):
     a = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
     if nom.startswith("Sol_Haut") and a.shape[1] > 2048:
         a = np.asarray(Image.fromarray(a).resize((2048, round(a.shape[0] * 2048 / a.shape[1])), Image.LANCZOS))
+    if nom.startswith(("Sol_Gauche", "Sol_Droite")):
+        a = np.asarray(Image.fromarray(a).resize((a.shape[1] // 2, a.shape[0] // 2), Image.LANCZOS))
     Image.fromarray(a).save(os.path.join(SORTIE, nom + ".png"), compress_level=6)
     l = a[::4, ::4, :3] / 255
     return f"{nom} {a.shape[1]}x{a.shape[0]} moyenne {np.where(l <= 0.04045, l / 12.92, ((l + 0.055) / 1.055) ** 2.4).mean():.3f}"

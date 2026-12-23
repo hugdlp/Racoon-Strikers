@@ -93,24 +93,31 @@ namespace Assets.Scripts.EditorTools
             return AssetDatabase.LoadAssetAtPath<ArenaDefinition>(outPath);
         }
 
-        [System.Serializable] private class SharedObject { public string nom; public float x; public float z; }
+        [System.Serializable] private class SharedObject { public string nom; public float x; public float z; public float ry; }
         [System.Serializable] private class SharedList { public SharedObject[] objets; }
 
-        /// <summary>Copie sous parent les objets du modèle commun cités dans la liste, décalés ; ils gardent les maillages et matériaux du modèle</summary>
+        /// <summary>Copie sous parent les objets du modèle commun cités dans la liste (plusieurs fois au besoin), tournés autour du centre puis décalés ; ils gardent les maillages et matériaux du modèle</summary>
         private static void AddSharedDecor(string sharedFbx, string listPath, Transform parent)
         {
-            var wanted = JsonUtility.FromJson<SharedList>(File.ReadAllText(listPath)).objets.ToDictionary(o => o.nom);
+            var wanted = JsonUtility.FromJson<SharedList>(File.ReadAllText(listPath)).objets.ToLookup(o => o.nom);
             var container = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(sharedFbx), parent);
             container.name = "Commun";
             container.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             var all = container.GetComponentsInChildren<Transform>(true).Where(t => t != container.transform).ToList();
             foreach (var t in all) t.SetParent(container.transform, true);
+            var missing = wanted.Select(g => g.Key).Except(all.Select(t => t.name)).ToList();
             foreach (var t in all)
             {
-                if (wanted.Remove(t.name, out var entry)) t.position += new Vector3(entry.x, 0f, entry.z);
-                else Object.DestroyImmediate(t.gameObject);
+                foreach (var entry in wanted[t.name])
+                {
+                    var copy = Object.Instantiate(t, container.transform);
+                    copy.name = t.name;
+                    var turn = Quaternion.Euler(0f, entry.ry, 0f);
+                    copy.SetPositionAndRotation(turn * t.position + new Vector3(entry.x, 0f, entry.z), turn * t.rotation);
+                }
+                Object.DestroyImmediate(t.gameObject);
             }
-            if (wanted.Count > 0) Debug.LogWarning($"[Maps] Absents de {sharedFbx} : {string.Join(", ", wanted.Keys)}");
+            if (missing.Count > 0) Debug.LogWarning($"[Maps] Absents de {sharedFbx} : {string.Join(", ", missing)}");
         }
 
         /// <summary>Import du FBX d'une map : décor seul (ni collider, ni caméra, ni lumière, ni animation), matériaux du FBX</summary>

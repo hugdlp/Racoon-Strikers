@@ -8,6 +8,7 @@ Blender/
     _Ref/Arene_1v1.json   arène générique 1v1 exportée depuis Unity
     Impasse/Impasse.blend map 1 : l'Impasse (DA : page Notion « DA Map 1 : l'Impasse »)
     Impasse/variantes.py  versions 2v2, 1v1v1 et 1v1v1v1 de l'Impasse (voir « Les autres modes »)
+    Impasse/place.py      plan de la place en travaux des modes 1v1v1 et 1v1v1v1
     Impasse/build_impasse.py  construit la rue ; à relancer après chaque retouche des repères (voir plus bas)
   Tools/
     arena_reference.py    construit / met à jour la référence dans un .blend
@@ -60,7 +61,7 @@ Directement dans `Impasse.blend` : collection `Impasse/Barricades`, une collecti
 
 ## Les autres modes (2v2, 1v1v1, 1v1v1v1)
 
-`Impasse_2v2.blend`, `Impasse_1v1v1.blend` et `Impasse_1v1v1v1.blend` sont fabriqués par `variantes.py` à partir d'`Impasse.blend`, qu'il ne modifie jamais. Les maisons s'écartent autour du terrain ; en FFA la rue devient une petite place. Depuis la racine du projet, pour chaque mode :
+`Impasse_2v2.blend`, `Impasse_1v1v1.blend` et `Impasse_1v1v1v1.blend` sont fabriqués par `variantes.py` à partir d'`Impasse.blend`, qu'il ne modifie jamais. En 2v2 les maisons s'écartent autour du terrain. En FFA c'est une place en travaux : des maisons tout autour, le même échafaudage contre une façade pour chaque but, une rue qui part entre deux buts. Depuis la racine du projet, pour chaque mode :
 
 ```
 blender -b Blender/Maps/Impasse/Impasse.blend --python Blender/Maps/Impasse/variantes.py -- 2v2
@@ -69,6 +70,7 @@ blender -b Blender/Maps/Impasse/Impasse.blend --python Blender/Maps/Impasse/vari
 Puis dans Unity : *Raccoon Strikers > Maps > Construire l'Impasse, tous les modes*, et *Interface > Photographier les maps*.
 
 - **Barricades** : composées une fois avec des copies de celles du 1v1 (collection `Barricades <mode>`), elles sont ensuite à toi : les relances les gardent. Pour refaire un mur, supprimer sa collection ; `--recomposer` les refait tous et efface tes retouches.
+- **Place (FFA)** : quelle maison va où se règle dans `PLANS`, en haut de `place.py` (derrière un but, le long d'une rue ou au fond), puis relancer la variante. Trottoirs, tuyaux, câbles et salissures suivent. Le chantier en travers des rues est dans la collection `Barricades <mode>/Rues` : à toi, comme les barricades.
 - Collection `Contexte (Impasse.blend)` : les maisons, liées à `Impasse.blend` et non modifiables ici. Une maison se retouche dans `Impasse.blend`, puis on relance les trois variantes.
 - Sol et marquage : `peindre_textures.py --variante <mode>`, lancé tout seul quand le terrain change.
 

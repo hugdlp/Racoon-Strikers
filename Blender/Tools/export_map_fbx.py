@@ -68,6 +68,18 @@ def main():
         o.hide_select = False
         o.select_set(True)
 
+    # « Carton.006 » (objet copié-collé depuis un autre .blend) = « Carton » s'ils ont la même couleur : un seul matériau dans Unity
+    def couleur(m):
+        bsdf = m.node_tree.nodes.get("Principled BSDF") if m.node_tree else None
+        return [round(c, 3) for c in (bsdf.inputs["Base Color"].default_value if bsdf else m.diffuse_color)[:3]]
+
+    for o in objects:
+        for slot in getattr(o, "material_slots", []):
+            m = slot.material
+            base = bpy.data.materials.get(m.name[:-4]) if m and m.name[-4:-3] == "." and m.name[-3:].isdigit() else None
+            if base is not None and couleur(base) == couleur(m):
+                slot.material = base
+
     bpy.ops.export_scene.fbx(
         filepath=out,
         use_selection=True,
@@ -96,7 +108,11 @@ def main():
                 color = list(bsdf.inputs["Base Color"].default_value[:3])
                 if "Emission Strength" in bsdf.inputs:
                     emission = float(bsdf.inputs["Emission Strength"].default_value)
-            mats[m.name] = {"color": [round(c, 4) for c in color], "emission": emission}
+            # Texture posée par habiller.py : le fichier Textures/<nom>.png à côté du FBX ; décalque = matériau transparent
+            tex = m.node_tree.nodes.get("Texture") if m.node_tree else None
+            image = os.path.splitext(os.path.basename(bpy.path.abspath(tex.image.filepath)))[0] if tex and tex.image else ""
+            mats[m.name] = {"color": [round(c, 4) for c in color], "emission": emission, "texture": image,
+                            "decal": m.name.startswith("D_")}
     json_path = os.path.splitext(out)[0] + "_materiaux.json"
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump({"materials": [{"name": k, **v} for k, v in sorted(mats.items())]}, f, indent=1, ensure_ascii=False)

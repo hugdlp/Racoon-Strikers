@@ -99,12 +99,12 @@ namespace Assets.Scripts.EditorTools
             return true;
         }
 
-        [System.Serializable] private class MaterialEntry { public string name; public float[] color; public float emission; }
+        [System.Serializable] private class MaterialEntry { public string name; public float[] color; public float emission; public string texture; public bool decal; }
         [System.Serializable] private class MaterialList { public MaterialEntry[] materials; }
 
         /// <summary>
         /// Matériaux Unity (URP Lit) d'après &lt;fbx&gt;_materiaux.json écrit par l'export Blender, dans Materiaux/ à côté du FBX :
-        /// mêmes noms que dans Blender, couleur reprise à chaque export (le reste des réglages est gardé, on peut les texturer).
+        /// mêmes noms que dans Blender, couleur et texture peinte (Textures/) reprises à chaque export. Une autre texture posée à la main est gardée.
         /// </summary>
         private static void RemapMaterials(string fbx, ModelImporter importer)
         {
@@ -117,6 +117,8 @@ namespace Assets.Scripts.EditorTools
             var list = JsonUtility.FromJson<MaterialList>(File.ReadAllText(jsonPath));
             string folder = Path.GetDirectoryName(fbx).Replace('\\', '/') + "/Materiaux";
             if (!AssetDatabase.IsValidFolder(folder)) AssetDatabase.CreateFolder(Path.GetDirectoryName(folder).Replace('\\', '/'), "Materiaux");
+            string textures = Path.GetDirectoryName(fbx).Replace('\\', '/') + "/Textures";
+            ConfigureTextures(textures);
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             foreach (var entry in list.materials)
             {
@@ -131,6 +133,10 @@ namespace Assets.Scripts.EditorTools
                 // Couleurs de Blender linéaires -> couleur gamma attendue par Material.SetColor
                 var color = new Color(entry.color[0], entry.color[1], entry.color[2]).gamma;
                 mat.SetColor("_BaseColor", color);
+                var current = mat.GetTexture("_BaseMap");
+                if (current == null || AssetDatabase.GetAssetPath(current).StartsWith(textures))
+                    mat.SetTexture("_BaseMap", string.IsNullOrEmpty(entry.texture) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{textures}/{entry.texture}.png"));
+                if (entry.decal) SetupDecal(mat);
                 if (entry.emission > 0f)
                 {
                     mat.EnableKeyword("_EMISSION");
@@ -141,6 +147,52 @@ namespace Assets.Scripts.EditorTools
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), entry.name), mat);
             }
             AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Import des textures peintes : elles se répètent, restent nettes en vue rasante ; décalques = transparence</summary>
+        private static void ConfigureTextures(string folder)
+        {
+            if (!AssetDatabase.IsValidFolder(folder)) return;
+            foreach (string path in AssetDatabase.FindAssets("t:Texture2D", new[] { folder }).Select(AssetDatabase.GUIDToAssetPath))
+            {
+                string name = Path.GetFileName(path);
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter importer) || importer.userData == "impasse-1") continue;
+                bool ground = name.StartsWith("Sol_"), decal = name.StartsWith("D_");
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.mipmapEnabled = true;
+                importer.mipMapsPreserveCoverage = false;
+                importer.alphaIsTransparency = decal;
+                importer.wrapModeU = ground ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                importer.wrapModeV = ground || decal ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+                importer.anisoLevel = 8;
+                importer.maxTextureSize = ground ? 4096 : 2048;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.userData = "impasse-1";   // réglé une fois : les retouches dans l'inspecteur restent
+                importer.SaveAndReimport();
+            }
+        }
+
+        /// <summary>Décalque : transparent, sans ombre ; il n'écrit pas la profondeur, donc l'encrage ne le cerne pas</summary>
+        private static void SetupDecal(Material mat)
+        {
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_Smoothness", 0f);
+            mat.SetFloat("_SpecularHighlights", 0f);
+            mat.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            mat.SetFloat("_EnvironmentReflections", 0f);
+            mat.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            mat.SetShaderPassEnabled("ShadowCaster", false);
+            mat.SetShaderPassEnabled("DepthOnly", false);
         }
 
         /// <summary>Ajoute l'arène à l'ArenaLoader et les profils de caméra manquants à la caméra de la scène de jeu</summary>

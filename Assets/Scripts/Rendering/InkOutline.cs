@@ -19,9 +19,9 @@ namespace Assets.Scripts.Rendering
 
         [Header("Épaisseur (pixels, en 1080p)")]
         [Tooltip("Épaisseur du trait au premier plan")]
-        public ClampedFloatParameter thickness = new ClampedFloatParameter(2.6f, 0.5f, 8f);
+        public ClampedFloatParameter thickness = new ClampedFloatParameter(1.3f, 0.3f, 8f);
         [Tooltip("Épaisseur du trait au loin")]
-        public ClampedFloatParameter farThickness = new ClampedFloatParameter(1.3f, 0.5f, 8f);
+        public ClampedFloatParameter farThickness = new ClampedFloatParameter(0.65f, 0.3f, 8f);
         [Tooltip("Distance (m) où le trait a son épaisseur de premier plan")]
         public MinFloatParameter nearDistance = new MinFloatParameter(10f, 0f);
         [Tooltip("Distance (m) où le trait a son épaisseur lointaine")]

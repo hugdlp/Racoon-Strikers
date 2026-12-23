@@ -1,0 +1,13 @@
+VERSION 1
+
+f31f7306-71bb-55b5-b51a-3556f18e6745:Barricade/Barrieres:Barricade-Barrieres
+d79c3dc1-d911-51b4-8cb4-efada090fe53:Barricade/Plots:Barricade-Plots
+53a59d04-3308-56bd-bcf0-a3708e416a48:Barricade/Poubelles:Barricade-Poubelles
+802b4547-c075-5ce2-bdb0-99d065708985:Barricade/Chaises:Barricade-Chaises
+7fac1bb2-24c0-5488-812e-cce6fff5b313:Barricade/Tables:Barricade-Tables
+3d6c130d-dc2a-5658-8f7d-b69fc754d459:Barricade/Palettes:Barricade-Palettes
+57d62e43-55c9-52bc-9fdc-693d719ca35d:Barricade/Cartons:Barricade-Cartons
+8287c809-2acb-5820-8614-27f0b9ef8e09:Barricade/Pots:Barricade-Pots
+72786269-6b56-5541-80f0-c5d272e6210a:Barricade/Panneaux:Barricade-Panneaux
+d61e8c1e-4b02-5f57-bfab-6e429ff6cc36:Barricade/Encombrants:Barricade-Encombrants
+008cd4d0-aa4a-5091-b081-a10edda10c4b:Barricade/Liens:Barricade-Liens

@@ -6,15 +6,18 @@ Règles tirées des remarques de Hugo et de ses photos de repérage (`ref/`). Un
 - Ruelle du vieux Montpellier (Figuerolles, Gambetta), **pas une rue américaine**.
 - « Trash » = une rue en travaux, usée jusqu'à la corde, rafistolée de partout. Sale mais crédible, jamais gore ni post-apo.
 
+- **L'histoire** : le quartier s'est vidé. Des ratons pleins de vie s'approprient l'endroit : ils bloquent la rue avec ce qui traîne, tracent leur terrain à la bombe et jouent avec la plaque d'égout qu'ils ont volée (le trou est resté ouvert à côté du terrain).
+
 ## Rendu
 - Façon Borderlands : éclairage réaliste (URP Lit) + **encrage** autour des volumes. Pas de cel-shading à paliers.
 - Tout relief devient un trait, donc **relief gros, pas de micro-détail** (une rigole en petits pavés devient une échelle noire).
-- Saleté, coulures, affiches, tags = **couleur peinte** (textures / décalques), pas de la géométrie.
-- Textures peintes à la main plus tard : 2 ou 3 valeurs à plat + traits d'encre, ni photo ni dégradé réaliste.
+- Saleté, coulures, tags = **couleur peinte** (textures / décalques), pas de la géométrie.
+- **Couleurs unies, seules les salissures sont des textures** (décidé après essai : tout texturé brouille la lecture). Taches en aplats aux bords nets, ni photo ni dégradé réaliste.
 
 ## Lecture de jeu
 - Caméra plongeante : **les toits et le haut des murs sont très visibles**, le soin va d'abord là.
 - Le terrain reste plus clair et plus calme que le décor. Rien ne dépasse dans l'aire de jeu.
+- **Marquage à la bombe**, à main levée : tour du terrain et bande interdite du milieu en rose, buts encadrés en bleu et en rouge. Pas de dessin sur le terrain (il fausse la délimitation).
 
 ## Bâti
 - Mélange d'époques : Moyen Âge (pierre de taille aux rez-de-chaussée, ouvertures rares et irrégulières) + grosses constructions 1900-1950.
@@ -77,12 +80,14 @@ Règles tirées des remarques de Hugo et de ses photos de repérage (`ref/`). Un
 - Lumière du sud : ciel bleu, soleil chaud et rasant sur les façades.
 
 ## Couleurs
+- **Décor délavé, ratons ultra colorés** : la vie vient d'eux. Seules leur peinture et leurs affaires ont le droit d'être vives.
 - Murs : crème, beige, ocre jaune, gris béton. Soubassements plus foncés.
 - Toits : rouge-orange à brun-gris. Portes et volets : gris, gris-vert. Fer : gris-noir rouillé.
 - Accents : bâche noire, sacs blancs à bande jaune, plaque bleue, bandes jaunes et noires du chantier.
 
 ## À éviter
 - Rue américaine (escaliers de secours, briques rouges, bouches à incendie, signalétique US).
+- Affiches sur les murs, croix ou numéros à la bombe sur les cages.
 - Décor trop riche ou trop neuf, éclairage décoratif, lanternes.
 - Rafistolages qui ne viennent pas de la vraie rue (planches sur les toits).
 - Micro-détail en relief qui encrasse l'encrage.

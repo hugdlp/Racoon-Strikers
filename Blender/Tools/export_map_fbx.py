@@ -60,7 +60,8 @@ def main():
         out = os.path.join(root, "Assets", "3D", "fbx", "Maps", coll.name, coll.name + ".fbx")
     os.makedirs(os.path.dirname(out), exist_ok=True)
 
-    objects = [o for o in all_objects(coll) if o.visible_get() or bpy.app.background]
+    # Les repères (boîtes en fil de fer des bâtiments et des ouvertures, propriété « repere ») ne partent jamais dans le jeu
+    objects = [o for o in all_objects(coll) if (o.visible_get() or bpy.app.background) and o.get("repere") is None]
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     for o in objects:

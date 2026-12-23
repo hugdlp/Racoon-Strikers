@@ -14,10 +14,13 @@ Ce que fait le script :
       1900   : immeubles et ateliers 1900-1950 : enduit crème, hautes fenêtres à encadrement de pierre, persiennes
                repliées dans l'embrasure, balconnets en fer forgé, bandeaux, génoise ;
       1950   : la tour, comme l'immeuble blanc derrière le BAR de la rue du Général Chanzy (volets roulants) ;
-    puis le vieillissement (salissures en pied de mur, enduit tombé, tuiles rapiécées), les vieux tuyaux
+    puis le vieillissement (salissures en pied de mur, enduit tombé), les vieux tuyaux
     (descentes en zinc et dauphins en fonte, gaz jaune, chutes en fonte), les câbles agrafés en façade et quelques
     fils nus en travers de la rue, quatre vieux lampadaires pourris, les panneaux, le chantier ;
-  - le sol : dalles de béton et rigole centrale en pavés (une ancienne rue de charrettes), rapiécé au vieux goudron ;
+  - les toits en tuile canal (rangs de tuiles bombées en relief, génoise, faîtage et rives au mortier, tuiles de
+    toutes les teintes, lichen, tuiles neuves des réparations, châssis de toit, bâche tenue par des sacs de gravats) ;
+  - le sol : goudron usé et rafistolé sur toute la largeur (rapiéçages rectangulaires d'âges différents, tranchées,
+    regards, fissures), bordures en calcaire le long des murs en caniveau (cf. docs/DA/Bible_DA.md) ;
   - la végétation à la place des boules du brouillon (figuier de la cour, lierre sur le mur, herbes folles) ;
   - les cages : conteneurs de chantier ouverts, calés sur les buts de la référence ; les blocs couvrent exactement
     les murs de la référence (hauteur 0.5).
@@ -27,12 +30,15 @@ Repère : celui de la référence (1 unité = 1 m, sol à z = 0, haut de l'écra
 Relancer le script remplace la collection « Impasse » générée : une fois la map retouchée à la main, ne plus le relancer.
 """
 
+import json
+import os
 import math
 import random
 
 import bpy
 import bmesh
-from mathutils import Vector, noise
+from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
 
 random.seed(7)
 
@@ -54,11 +60,14 @@ PALETTE = {
     # Toits
     "Tuile": (0.70, 0.40, 0.28), "Tuile_Vieille": (0.58, 0.38, 0.29), "Tuile_Delavee": (0.72, 0.53, 0.42),
     "Genoise": (0.70, 0.50, 0.38), "Toit_Plat": (0.50, 0.50, 0.48),
+    "Tuile_Sombre": (0.46, 0.31, 0.25), "Tuile_Neuve": (0.80, 0.33, 0.19), "Tuile_Lichen": (0.52, 0.50, 0.42),
+    "Tuile_Courant": (0.40, 0.26, 0.20), "Mortier": (0.76, 0.74, 0.68), "Velux_Cadre": (0.24, 0.25, 0.27),
+    "Bache_Noire": (0.06, 0.07, 0.09), "Sac_Gravats": (0.86, 0.85, 0.81), "Sac_Bande": (0.85, 0.80, 0.18),
     # Tuyaux, câbles, équipements
     "Zinc": (0.58, 0.60, 0.61), "Fonte": (0.22, 0.22, 0.23), "PVC": (0.78, 0.77, 0.72), "Gaz_Jaune": (0.82, 0.66, 0.18),
     "Fil": (0.04, 0.04, 0.04), "Metal": (0.26, 0.27, 0.29), "Metal_Clair": (0.66, 0.67, 0.68),
     "Coffret": (0.78, 0.77, 0.72), "Clim": (0.80, 0.80, 0.77), "Antenne": (0.50, 0.51, 0.52), "Parabole": (0.82, 0.82, 0.79),
-    "Sodium": (1.0, 0.62, 0.25), "Pot": (0.66, 0.36, 0.23), "Plante": (0.27, 0.40, 0.21),
+    "Sodium": (0.92, 0.56, 0.22), "Pot": (0.66, 0.36, 0.23), "Plante": (0.27, 0.40, 0.21),
     "Rouille": (0.34, 0.19, 0.11), "Rouille_Claire": (0.50, 0.31, 0.19), "Peinture_Ecaillee": (0.28, 0.32, 0.29),
     "Verre_Lampe": (0.74, 0.71, 0.60), "Ampoule_Morte": (0.36, 0.34, 0.29), "Scotch": (0.20, 0.22, 0.28),
     # Végétation
@@ -70,6 +79,9 @@ PALETTE = {
     "Pave": (0.50, 0.47, 0.42), "Pave_Clair": (0.60, 0.57, 0.51), "Pave_Sombre": (0.40, 0.38, 0.35),
     "Trottoir": (0.58, 0.56, 0.52), "Bordure": (0.70, 0.68, 0.63),
     "Plaque_Egout": (0.15, 0.15, 0.16), "Trou": (0.02, 0.02, 0.02), "Terre": (0.45, 0.36, 0.27),
+    "Goudron_Use": (0.29, 0.29, 0.28), "Goudron_Terrain": (0.39, 0.385, 0.37), "Goudron_Gris": (0.345, 0.345, 0.33),
+    "Gravillon": (0.66, 0.65, 0.61), "Calcaire": (0.74, 0.72, 0.66), "Calcaire_Use": (0.64, 0.62, 0.57),
+    "Calcaire_Sombre": (0.53, 0.51, 0.47),
     # Chantier, mobilier, signalisation
     "Conteneur": (0.27, 0.38, 0.46), "Conteneur_Interieur": (0.17, 0.21, 0.24), "Conteneur_Rouille": (0.42, 0.24, 0.13),
     "Beton_Bloc": (0.74, 0.73, 0.70), "Beton_Bloc_Sombre": (0.60, 0.59, 0.56),
@@ -78,7 +90,32 @@ PALETTE = {
     "Panneau_Jaune": (0.96, 0.76, 0.10), "Echafaudage": (0.62, 0.63, 0.65), "Bache": (0.84, 0.86, 0.88),
     "Poubelle_Vert": (0.20, 0.38, 0.24), "Poubelle_Jaune": (0.90, 0.75, 0.15), "Caoutchouc": (0.08, 0.08, 0.08),
 }
-EMISSIVE = {"Sodium": 3.0}
+# Murs en relief (cf. Bible DA, « Murs : jamais unis ») et câbles
+PALETTE.update({
+    "Enduit_Casse": (0.88, 0.86, 0.80), "Mortier_Vieux": (0.50, 0.47, 0.41), "Moellon": (0.63, 0.57, 0.47),
+    "Moellon_Sombre": (0.47, 0.42, 0.35), "Brique": (0.62, 0.33, 0.23), "Brique_Sombre": (0.47, 0.25, 0.18),
+    "Ciment": (0.60, 0.60, 0.58), "Salpetre": (0.90, 0.89, 0.84), "Frottement": (0.40, 0.38, 0.35),
+    "Fer": (0.19, 0.18, 0.17), "Fil_Blanc": (0.80, 0.80, 0.78), "Gaine": (0.07, 0.07, 0.07), "Cuivre": (0.72, 0.42, 0.22),
+    "Basket_Blanc": (0.92, 0.92, 0.90), "Basket_Rouge": (0.75, 0.12, 0.12), "Semelle": (0.82, 0.79, 0.72),
+    # Cages en échafaudage fermées au contreplaqué, gouttières, enseigne, projecteur bricolé
+    "Contreplaque": (0.80, 0.66, 0.46), "Contreplaque_Gris": (0.58, 0.55, 0.50), "Contreplaque_Chant": (0.55, 0.42, 0.27),
+    "Planche_Echaf": (0.56, 0.45, 0.31), "Collier": (0.36, 0.37, 0.38), "Tag_Orange": (0.96, 0.42, 0.08),
+    "Tag_Bleu": (0.12, 0.35, 0.80), "Zinc_Vieux": (0.43, 0.45, 0.45), "Isolateur": (0.90, 0.88, 0.82),
+    "Caisson_Enseigne": (0.20, 0.21, 0.22), "Projecteur": (0.10, 0.10, 0.11), "Halogene": (1.0, 0.93, 0.78),
+    "Rallonge": (0.95, 0.45, 0.08), "Rilsan": (0.90, 0.90, 0.88),
+    # Barricades (palettes, fûts, scotch) et poubelles
+    "Palette": (0.74, 0.62, 0.44), "Palette_Grise": (0.55, 0.52, 0.47), "Palette_Bleue": (0.16, 0.34, 0.62),
+    "Fut_Bleu": (0.13, 0.27, 0.52), "Scotch_Gris": (0.58, 0.59, 0.60), "Bac_Vert": (0.13, 0.26, 0.17),
+    "Bac_Gris": (0.30, 0.31, 0.31), "Couvercle_Jaune": (0.92, 0.73, 0.10), "Fond_Bac": (0.04, 0.04, 0.04),
+    "Sac_Poubelle": (0.05, 0.05, 0.06), "Sac_Bleu": (0.18, 0.34, 0.66), "Carton": (0.62, 0.48, 0.32),
+    "Crasse": (0.20, 0.17, 0.13), "Flaque": (0.09, 0.09, 0.10), "Autocollant": (0.93, 0.93, 0.90),
+    "Tag_Noir": (0.06, 0.06, 0.07), "Tag_Rose": (0.90, 0.30, 0.60),
+})
+# Bas de façade repeint à moitié, d'une teinte qui ne se raccorde pas (photo mur_enduit_trous)
+for _k in ("Enduit_Creme", "Enduit_Sable", "Crepi_Ocre", "Enduit_Gris", "Enduit_Rose_Passe", "Beton_1950"):
+    _c = PALETTE[_k]
+    PALETTE[_k + "_Repeint"] = tuple(round(min(1.0, 0.8 * v + 0.2 * w + 0.03), 3) for v, w in zip(_c, (0.86, 0.80, 0.66)))
+EMISSIVE = {"Sodium": 1.6, "Halogene": 2.2}   # lumière sale et faible (« trop stylé » sinon)
 
 
 def material(name):
@@ -88,7 +125,7 @@ def material(name):
     bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
     if bsdf is not None:
         bsdf.inputs["Base Color"].default_value = (*c, 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.35 if name in ("Vitre", "Metal", "Zinc") else 0.9
+        bsdf.inputs["Roughness"].default_value = 0.35 if name in ("Vitre", "Metal", "Zinc", "Flaque", "Sac_Poubelle") else 0.9
         if name in EMISSIVE and "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (*c, 1.0)
             bsdf.inputs["Emission Strength"].default_value = EMISSIVE[name]
@@ -162,11 +199,19 @@ else:
             for c in list(o.users_collection):
                 c.objects.unlink(o)
             draft.objects.link(o)
-    for c in list(work.children):
-        if c.name not in KEEP_COLLS:
-            remove_tree(c)
-    for o in list(work.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
+    # Les repères (boîtes en fil de fer des bâtiments et des ouvertures) sont gardés : c'est toi qui les modifies
+    def wipe(coll):
+        for c in list(coll.children):
+            wipe(c)
+            if not c.objects and not c.children:
+                bpy.data.collections.remove(c)
+        for o in list(coll.objects):
+            if o.get("repere") is None:
+                bpy.data.objects.remove(o, do_unlink=True)
+    wipe(work)
+    hc = bpy.data.collections.get("Hors champ (pas exporté)")
+    if hc is not None:
+        remove_tree(hc)
 
 layer = bpy.context.view_layer.layer_collection.children.get(DRAFT)
 if layer is not None:
@@ -199,12 +244,13 @@ class Part:
             vert = self.cache[key] = self.bm.verts.new(co)
         return vert
 
-    def face(self, verts, mat):
+    def face(self, verts, mat, smooth=False):
         try:
             f = self.bm.faces.new(verts)
         except ValueError:
             return None
         f.material_index = self.mi(mat)
+        f.smooth = smooth
         return f
 
     def box(self, mn, mx, mat, bottom=True, bevel=0.0):
@@ -278,7 +324,7 @@ class Part:
         if caps:
             self.face(list(reversed(ring0)), mat)
 
-    def blob(self, c, r, mat, sub=1, jitter=0.3, squash=(1, 1, 1), seed=0.0):
+    def blob(self, c, r, mat, sub=1, jitter=0.3, squash=(1, 1, 1), seed=0.0, smooth=False):
         """Masse bosselée (feuillage) : icosphère déformée par un bruit doux"""
         tmp = bmesh.new()
         bmesh.ops.create_icosphere(tmp, subdivisions=sub, radius=1.0)
@@ -289,14 +335,16 @@ class Part:
             k = r * (1 + jitter * noise.noise(d * 1.7 + off))
             vm[vt] = self.v(Vector(c) + Vector((d.x * squash[0], d.y * squash[1], d.z * squash[2])) * k)
         for f in tmp.faces:
-            self.face([vm[vt] for vt in f.verts], mat)
+            self.face([vm[vt] for vt in f.verts], mat, smooth=smooth)
         tmp.free()
 
-    def finish(self):
+    def finish(self, recalc=True):
+        """recalc=False : faces déjà orientées (coques ouvertes comme les tuiles, que le recalcul retournerait)"""
         if len(self.bm.faces) == 0:
             self.bm.free()
             return None
-        bmesh.ops.recalc_face_normals(self.bm, faces=list(self.bm.faces))
+        if recalc:
+            bmesh.ops.recalc_face_normals(self.bm, faces=list(self.bm.faces))
         mesh = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(mesh)
         self.bm.free()
@@ -515,7 +563,7 @@ def build_body(b, coll):
     fac, base, eave = b["facade"], -0.2, b["eave"]
     plinth = b.get("plinth")
     ops = b["openings"]
-    zs = {base, eave} | ({plinth} if plinth else set())
+    zs = {base, eave} | ({plinth} if plinth else set()) | set(b.get("repeint", {}).values())
     for o in ops:
         zs |= {o["z0"], o["z1"]}
     zs = sorted(z for z in zs if base <= z <= eave)
@@ -530,6 +578,8 @@ def build_body(b, coll):
                 um, zm = (us[i] + us[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2
                 inside = next((o for o in side_ops if o["u0"] <= um <= o["u1"] and o["z0"] <= zm <= o["z1"]), None)
                 mat = b.get("plinth_mat", "Soubassement") if plinth and zm < plinth and inside is None else fac
+                if mat == fac and zm < b.get("repeint", {}).get(side, -1.0) and fac + "_Repeint" in PALETTE:
+                    mat = fac + "_Repeint"
                 f = part.face([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], mat)
                 if inside is not None and f is not None:
                     opening_faces.append((inside, f, n))
@@ -562,6 +612,202 @@ def build_body(b, coll):
         for f in new_faces:
             f.material_index = part.mi(back if all(v in moved for v in f.verts) else rv)
     return part.finish()
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Murs en relief (Bible DA, « Murs : jamais unis ») : seulement sur les façades que la caméra voit (rue, terrain),
+# jusqu'à RELIEF_ZMAX (au-dessus, aucun profil de caméra ne voit les façades). L'enduit tombe par plaques : creux de
+# quelques centimètres aux bords biseautés (l'encrage les dessine), pierres ou briques au fond ; trous ; angles
+# écornés ; rafistolages au ciment en saillie ; bas de façade repeint d'une autre teinte.
+# --------------------------------------------------------------------------------------------------------------
+RELIEF_ZMAX = 6.5
+
+
+def relief_sides(b):
+    if b.get("hors_champ"):
+        return []
+    return [s for s in SIDES if (s in b["main"] or s in b.get("visible", ())) and s not in b.get("mitoyen", {})
+            and side_len(b, s) > 1.5]
+
+
+def pocket_poly(rng, uc, zc, rx, rz):
+    k = rng.randint(7, 11)
+    pts = []
+    for i in range(k):
+        a = 2 * math.pi * i / k + rng.uniform(-0.18, 0.18)
+        r = rng.uniform(0.62, 1.0)
+        pts.append((uc + rx * r * math.cos(a), zc + rz * r * math.sin(a)))
+    return pts
+
+
+def inside_poly(pts, u, z):
+    hit = False
+    for (u0, z0), (u1, z1) in zip(pts, pts[1:] + pts[:1]):
+        if (z0 > z) != (z1 > z) and u < u0 + (z - z0) * (u1 - u0) / (z1 - z0):
+            hit = not hit
+    return hit
+
+
+def plan_relief(b):
+    """Tire les creux, trous, angles écornés et rafistolages de chaque façade vue (b["reliefs"]) et la bande repeinte"""
+    rng = random.Random(b["name"] + "/relief")
+    st = b["style"]
+    b["repeint"], b["reliefs"] = {}, []
+    dirt_top = {"vieux": 1.05, "1900": 0.7, "1950": 0.7}[st]
+    for side in relief_sides(b):
+        L = side_len(b, side)
+        k = max(0.5, L / 8.0)
+        zmax = min(b["eave"] - 0.45, RELIEF_ZMAX)
+        occupied = [o for o in b["openings"] if o["side"] == side]
+        if st != "1950" and rng.random() < 0.45:
+            b["repeint"][side] = round(rng.uniform(2.0, 3.1), 3)
+
+        def place_pocket(kind, n, rx_r, rz_r, zlo, depth, chamfer, margin):
+            tries = 0
+            while n > 0 and tries < 40:
+                tries += 1
+                rx, rz = rng.uniform(*rx_r), rng.uniform(*rz_r)
+                if L - 0.6 < 2 * rx or zmax - zlo < 2 * rz:
+                    continue
+                uc, zc = rng.uniform(0.3 + rx, L - 0.3 - rx), rng.uniform(zlo + rz, zmax - rz)
+                r = dict(side=side, kind=kind, u0=uc - rx - chamfer, u1=uc + rx + chamfer, z0=zc - rz - chamfer,
+                         z1=zc + rz + chamfer, depth=depth, chamfer=chamfer)
+                if not free(occupied, side, r["u0"], r["u1"], r["z0"], r["z1"], margin):
+                    continue
+                r["pts"] = pocket_poly(rng, uc, zc, rx, rz)
+                b["reliefs"].append(r)
+                occupied.append(r)
+                n -= 1
+
+        counts = {"vieux": (3, 6, 1, 3, 1, 3), "1900": (1, 3, 0, 2, 1, 2), "1950": (0, 1, 0, 1, 0, 1)}[st]
+        place_pocket("decrepi", round(rng.randint(counts[0], counts[1]) * k), (0.25, 0.85), (0.15, 0.5), dirt_top, 0.035, 0.04, 0.22)
+        place_pocket("trou", round(rng.randint(counts[2], counts[3]) * k), (0.05, 0.12), (0.04, 0.1), 0.4, 0.09, 0.012, 0.15)
+        place_pocket("ciment", round(rng.randint(counts[4], counts[5]) * k), (0.2, 0.6), (0.15, 0.4), 0.3, 0.0, 0.02, 0.15)
+        # Angles écornés : la pierre apparaît sur l'arête, du côté où le coin est dégagé
+        if st != "1950":
+            for u_edge, other in ((0.0, SIDES[SIDES.index(side) - 1]), (L, SIDES[(SIDES.index(side) + 1) % 4])):
+                if other in b.get("mitoyen", {}) or rng.random() > (0.6 if st == "vieux" else 0.35):
+                    continue
+                z0 = rng.uniform(0.15, max(0.2, zmax - 1.2))
+                z1 = z0 + rng.uniform(0.3, 0.9)
+                ua, ub = (0.0, 0.18) if u_edge == 0.0 else (L - 0.18, L)
+                if free(occupied, side, ua, ub, z0, z1, 0.05):
+                    r = dict(side=side, kind="angle", u0=ua, u1=ub, z0=z0, z1=z1, u_edge=u_edge, depth=rng.uniform(0.05, 0.1))
+                    b["reliefs"].append(r)
+                    occupied.append(r)
+
+
+def relief_cutter(cut, b, r):
+    side = r["side"]
+    if r["kind"] == "angle":
+        # Prisme vertical autour de l'arête : entaille les deux faces du coin
+        ue, rr = r["u_edge"], r["depth"]
+        sgn = 1.0 if ue == 0.0 else -1.0
+        ring = []
+        for i in range(7):
+            a = math.pi * 2 * i / 7
+            ring.append((ue + sgn * 0.02 + rr * 1.2 * math.cos(a), rr * math.sin(a)))
+        lo = [cut.v(sp(b, side, u, r["z0"], d)) for u, d in ring]
+        hi = [cut.v(sp(b, side, u, r["z1"], d)) for u, d in ring]
+        cut.face(lo, "Moellon")
+        cut.face(list(reversed(hi)), "Moellon")
+        for i in range(7):
+            j = (i + 1) % 7
+            cut.face([lo[i], lo[j], hi[j], hi[i]], "Moellon")
+        return
+    pts, depth, ch = r["pts"], r["depth"], r["chamfer"]
+    cu = sum(p[0] for p in pts) / len(pts)
+    cz = sum(p[1] for p in pts) / len(pts)
+
+    def off(p, k):
+        du, dz = p[0] - cu, p[1] - cz
+        ln = max(1e-4, math.hypot(du, dz))
+        return (p[0] + du / ln * k, p[1] + dz / ln * k)
+
+    floor = {"decrepi": {"vieux": "Mortier_Vieux", "1900": "Brique", "1950": "Ciment"}[b["style"]], "trou": "Trou"}[r["kind"]]
+    wall = "Enduit_Casse" if r["kind"] == "decrepi" else "Moellon_Sombre"
+    inner = [cut.v(sp(b, side, u, z, -depth)) for u, z in pts]
+    mid = [cut.v(sp(b, side, *off(p, ch), 0.0)) for p in pts]
+    outer = [cut.v(sp(b, side, *off(p, ch * (1 + 0.06 / depth)), 0.06)) for p in pts]
+    n = len(pts)
+    cut.face(inner, floor)
+    cut.face(outer, wall)
+    for ra, rb in ((inner, mid), (mid, outer)):
+        for i in range(n):
+            j = (i + 1) % n
+            cut.face([ra[i], ra[j], rb[j], rb[i]], wall)
+
+
+def apply_relief(b, wall):
+    """Creuse les murs (booléen exact appliqué) aux emplacements tirés par plan_relief"""
+    cuts = [r for r in b.get("reliefs", []) if r["kind"] in ("decrepi", "trou", "angle")]
+    if wall is None or not cuts:
+        return
+    cut = Part(f"{b['name']}_Creux_tmp", wall.users_collection[0])
+    for r in cuts:
+        relief_cutter(cut, b, r)
+    cobj = cut.finish()
+    mod = wall.modifiers.new("decrepi", "BOOLEAN")
+    mod.operation, mod.solver, mod.object = "DIFFERENCE", "EXACT", cobj
+    mod.use_hole_tolerant = True
+    mod.material_mode = "TRANSFER"
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(wall.evaluated_get(dg))
+    old = wall.data
+    wall.modifiers.clear()
+    wall.data = me
+    bpy.data.meshes.remove(old)
+    cmesh = cobj.data
+    bpy.data.objects.remove(cobj, do_unlink=True)
+    bpy.data.meshes.remove(cmesh)
+
+
+def relief_details(part, b, rng):
+    """Pierres ou briques au fond des creux, rafistolages au ciment en saillie aux bords biseautés"""
+    for r in b.get("reliefs", []):
+        side = r["side"]
+        if r["kind"] == "ciment":
+            pts = r["pts"]
+            cu = sum(p[0] for p in pts) / len(pts)
+            cz = sum(p[1] for p in pts) / len(pts)
+            top = [(cu + (u - cu) * 0.86, cz + (z - cz) * 0.86) for u, z in pts]
+            lo = [part.v(sp(b, side, u, z, 0.0)) for u, z in pts]
+            hi = [part.v(sp(b, side, u, z, 0.016)) for u, z in top]
+            mat = rng.choice(("Ciment", "Ciment", "Enduit_Rapiece"))
+            part.face(list(reversed(lo)), mat)
+            part.face(hi, mat)
+            for i in range(len(pts)):
+                j = (i + 1) % len(pts)
+                part.face([lo[i], lo[j], hi[j], hi[i]], mat)
+        elif r["kind"] == "decrepi" and b["style"] in ("vieux", "1900"):
+            pts, d0 = r["pts"], -r["depth"]
+            us, zs_ = [p[0] for p in pts], [p[1] for p in pts]
+            if b["style"] == "vieux":      # moellons irréguliers dans le mortier
+                z = min(zs_) + 0.06
+                while z < max(zs_) - 0.04:
+                    u = min(us) + rng.uniform(0.03, 0.09)
+                    while u < max(us) - 0.04:
+                        ru, rz = rng.uniform(0.05, 0.085), rng.uniform(0.035, 0.055)
+                        if all(inside_poly(pts, u + du, z + dz) for du, dz in ((ru, 0), (-ru, 0), (0, rz), (0, -rz))):
+                            k = 6
+                            st_ = [(u + ru * rng.uniform(0.75, 1.0) * math.cos(2 * math.pi * i / k + 0.3),
+                                    z + rz * rng.uniform(0.75, 1.0) * math.sin(2 * math.pi * i / k + 0.3)) for i in range(k)]
+                            side_prism(part, b, side, st_, d0 + 0.001, d0 + 0.012,
+                                       rng.choice(("Moellon", "Moellon", "Moellon_Sombre", "Pierre_Apparente")))
+                        u += 2 * ru + rng.uniform(0.02, 0.05)
+                    z += 0.11
+            else:                          # briques en rangs décalés
+                row, z = 0, min(zs_) + 0.01
+                while z + 0.065 < max(zs_):
+                    u = min(us) - (0.1175 if row % 2 else 0.0)
+                    while u + 0.22 < max(us):
+                        corners = ((u, z), (u + 0.22, z), (u, z + 0.065), (u + 0.22, z + 0.065))
+                        if all(inside_poly(pts, cu_, cz_) for cu_, cz_ in corners):
+                            side_box(part, b, side, u, u + 0.22, z, z + 0.065, d0 + 0.001, d0 + 0.01,
+                                     "Brique_Sombre" if rng.random() < 0.25 else "Brique")
+                        u += 0.235
+                    z += 0.077
+                    row += 1
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -749,6 +995,82 @@ def atelier_details(part, b, o, rng):
     side_box(part, b, side, u0 - 0.06, u1 + 0.06, z0 - 0.08, z0, -0.02, 0.06, "Pierre" if b["style"] != "1950" else "Encadrement")
 
 
+def crack_strip(part, b, side, p, direction, length, rng, w=0.014):
+    """Fissure en zigzag dans le plan de la façade (u, z)"""
+    du, dz = direction
+    nrm = math.hypot(du, dz)
+    du, dz = du / nrm, dz / nrm
+    done = 0.0
+    while done < length:
+        seg = rng.uniform(0.1, 0.25)
+        a = rng.uniform(-0.45, 0.45)
+        q = (p[0] + (du * math.cos(a) - dz * math.sin(a)) * seg, p[1] + (du * math.sin(a) + dz * math.cos(a)) * seg)
+        nu, nz = -(q[1] - p[1]), q[0] - p[0]
+        ln = max(1e-4, math.hypot(nu, nz))
+        ww = w * (1 - 0.6 * done / length)
+        nu, nz = nu / ln * ww / 2, nz / ln * ww / 2
+        side_prism(part, b, side, [(p[0] - nu, p[1] - nz), (q[0] - nu, q[1] - nz), (q[0] + nu, q[1] + nz), (p[0] + nu, p[1] + nz)],
+                   0.0, 0.003, "Fissure")
+        p = q
+        done += seg
+
+
+def wall_marks(part, b, side, occ, rng):
+    """Façade vue : fissures depuis les angles des ouvertures, rangée de trous de fixation, frottements en pied de
+    mur, salpêtre au-dessus de l'humidité"""
+    L = side_len(b, side)
+    zmax = min(b["eave"] - 0.3, RELIEF_ZMAX)
+    ops = [o for o in occ if o.get("kind") in ("window", "door", "shop", "garage", "atelier", "muree")]
+    for o in ops:
+        if rng.random() > 0.45:
+            continue
+        top = rng.random() < 0.6
+        corner_u = o["u0"] if rng.random() < 0.5 else o["u1"]
+        sgn = -1 if corner_u == o["u0"] else 1
+        z = o["z1"] + 0.03 if top else o["z0"] - 0.03
+        ln = rng.uniform(0.4, 1.3)
+        end = (corner_u + sgn * ln * 0.7, z + (ln * 0.7 if top else -ln * 0.7))
+        if 0.1 < end[0] < L - 0.1 and 0.1 < end[1] < zmax and free([q for q in occ if q is not o], side, min(corner_u, end[0]),
+                                                                    max(corner_u, end[0]), min(z, end[1]), max(z, end[1]), 0.02):
+            crack_strip(part, b, side, (corner_u + sgn * 0.02, z), (sgn, 1 if top else -1), ln, rng)
+    # Rangée de petits trous : anciennes fixations retirées, rouille qui a coulé dessous
+    if rng.random() < 0.5 and L > 3:
+        z = rng.uniform(2.3, min(3.8, zmax - 0.2))
+        u = rng.uniform(0.4, L / 2)
+        u_end = min(L - 0.4, u + rng.uniform(1.5, 4.0))
+        step = rng.uniform(0.35, 0.6)
+        while u < u_end:
+            if free(occ, side, u - 0.05, u + 0.05, z - 0.4, z + 0.05, 0.03):
+                side_box(part, b, side, u - 0.025, u + 0.025, z - 0.025, z + 0.025, 0.0, 0.004, "Trou")
+                if rng.random() < 0.6:
+                    ln = rng.uniform(0.12, 0.4)
+                    side_prism(part, b, side, [(u - 0.012, z - 0.025), (u + 0.012, z - 0.025), (u + 0.004, z - 0.025 - ln),
+                                               (u - 0.004, z - 0.025 - ln)], 0.0, 0.003, "Rouille")
+            u += step
+    # Frottements : traces sombres en pied de mur (vélos, poubelles, passages)
+    for _ in range(rng.randint(4, 10)):
+        u, z = rng.uniform(0.2, L - 1.0), rng.uniform(0.2, 1.0)
+        ln, h, tilt = rng.uniform(0.2, 0.8), rng.uniform(0.008, 0.022), rng.uniform(-0.05, 0.05)
+        if free(occ, side, u, u + ln, z - 0.05, z + 0.08, 0.02):
+            side_prism(part, b, side, [(u, z), (u + ln, z + tilt), (u + ln, z + tilt + h), (u, z + h)], 0.0, 0.008, "Frottement")
+    # Salpêtre : croûtes blanches au-dessus de la zone humide, traînées fines et sinueuses
+    hi = {"vieux": 1.0, "1900": 0.6, "1950": 0.6}[b["style"]]
+    for _ in range(rng.randint(2, 5)):
+        u = rng.uniform(0.3, L - 0.6)
+        if not free(occ, side, u, u + 0.5, hi - 0.1, hi + 0.5, 0.02):
+            continue
+        k = 7
+        rx, rz, zc = rng.uniform(0.12, 0.3), rng.uniform(0.04, 0.1), hi + rng.uniform(0.02, 0.15)
+        side_prism(part, b, side, [(u + rx + rx * rng.uniform(0.6, 1) * math.cos(2 * math.pi * i / k),
+                                    zc + rz * rng.uniform(0.6, 1) * math.sin(2 * math.pi * i / k)) for i in range(k)],
+                   0.0, 0.009, "Salpetre")
+        z, uu = zc + rz, u + rx
+        for _ in range(rng.randint(2, 5)):     # traînée qui monte en serpentant
+            nz, nu = z + rng.uniform(0.08, 0.16), uu + rng.uniform(-0.04, 0.04)
+            side_prism(part, b, side, [(uu - 0.005, z), (uu + 0.005, z), (nu + 0.004, nz), (nu - 0.004, nz)], 0.0, 0.009, "Salpetre")
+            z, uu = nz, nu
+
+
 def facade_aging(part, b, rng):
     """Salissures en pied de mur, enduit tombé (pierre apparente) ou rapiécé, chaînes d'angle des maisons anciennes"""
     st = b["style"]
@@ -757,7 +1079,9 @@ def facade_aging(part, b, rng):
         if L < 1.0:
             continue
         side_ops = [o for o in b["openings"] if o["side"] == side]
+        occ = side_ops + [r for r in b.get("reliefs", []) if r["side"] == side]
         visible = side in b["main"] or side in b.get("visible", ())
+        relief = side in relief_sides(b)
         # Salissures : bande dentelée, interrompue par les ouvertures qui descendent au sol
         if st != "1950" or side in b["main"]:
             cuts = sorted((o["u0"], o["u1"]) for o in side_ops if o["z0"] < 0.5)
@@ -792,16 +1116,18 @@ def facade_aging(part, b, rng):
             uu, ln = rng.uniform(0.3, L - 0.5), rng.uniform(0.8, 2.5)
             w = rng.uniform(0.12, 0.35)
             zt = b["eave"] - 0.05
-            if free(side_ops, side, uu, uu + w, zt - ln, zt, 0.05):
+            if free(occ, side, uu, uu + w, zt - ln, zt, 0.05):
                 side_prism(part, b, side, [(uu, zt), (uu + w, zt), (uu + w * 0.7, zt - ln), (uu + w * 0.3, zt - ln)], 0.0, 0.005, "Coulure")
-        # Enduit tombé / rapiécé
-        count = {"vieux": rng.randint(4, 8), "1900": rng.randint(2, 4), "1950": rng.randint(0, 2)}[st]
+        if relief:
+            wall_marks(part, b, side, occ, rng)
+        # Enduit tombé / rapiécé (à plat, sur les façades sans relief)
+        count = 0 if relief else {"vieux": rng.randint(4, 8), "1900": rng.randint(2, 4), "1950": rng.randint(0, 2)}[st]
         for _ in range(count * 3):
             if count <= 0:
                 break
             rx, rz = rng.uniform(0.25, 0.85), rng.uniform(0.18, 0.5)
             uc, zc = rng.uniform(0.3 + rx, max(0.31 + rx, L - 0.3 - rx)), rng.uniform(0.9 + rz, max(0.91 + rz, b["eave"] - 0.6 - rz))
-            if not free(side_ops, side, uc - rx, uc + rx, zc - rz, zc + rz, 0.12):
+            if not free(occ, side, uc - rx, uc + rx, zc - rz, zc + rz, 0.12):
                 continue
             k = rng.randint(6, 9)
             pts = [(uc + rx * rng.uniform(0.6, 1.0) * math.cos(2 * math.pi * i / k), zc + rz * rng.uniform(0.6, 1.0) * math.sin(2 * math.pi * i / k))
@@ -818,7 +1144,7 @@ def facade_aging(part, b, rng):
                 while z + 0.3 < ztop:
                     w = 0.42 if k % 2 == 0 else 0.26
                     ua, ub = (u_edge, u_edge + w) if sgn > 0 else (u_edge - w, u_edge)
-                    if free(side_ops, side, ua, ub, z, z + 0.3, 0.05):
+                    if free(occ, side, ua, ub, z, z + 0.3, 0.05):
                         side_box(part, b, side, ua, ub, z, z + 0.3, 0.0, 0.012, "Pierre_Apparente")
                     z += 0.33
                     k += 1
@@ -869,15 +1195,189 @@ def build_details(b, coll):
             L = side_len(b, side)
             for fz in floors_of(b)[1:]:
                 side_box(part, b, side, -0.02, L + 0.02, fz - 0.05, fz + 0.12, 0.0, 0.03, "Encadrement")
+    relief_details(part, b, rng)
     facade_aging(part, b, rng)
     return part.finish()
 
 
 # --------------------------------------------------------------------------------------------------------------
-# Toits
+# Toits : tuile canal provençale (cf. docs/DA/Bible_DA.md, photo toits_bache)
+#   Rangs de tuiles bombées en relief (les « couverts ») ; entre deux rangs, le dessous du toit fait les « courants »,
+#   plus sombres. Chaque tuile s'évase vers l'égout : celle du dessus recouvre le haut de celle du dessous, ce qui
+#   dessine le bout de chaque tuile à l'encrage. Tuiles lissées (smooth) : l'encrage trace leurs bords, pas leurs facettes.
 # --------------------------------------------------------------------------------------------------------------
+TILE_PITCH, TILE_LEN, TILE_STEP = 0.25, 0.40, 0.34      # espacement des rangs, longueur et pureau d'une tuile
+TILE_R0, TILE_R1 = 0.088, 0.072                          # rayon côté égout et côté faîtage
+
+
+def face_up(part, verts, mat, smooth=False):
+    """Face orientée vers le haut (coques ouvertes, sans recalcul des normales)"""
+    a, b, c = verts[0].co, verts[1].co, verts[2].co
+    if (b - a).cross(c - a).z < 0:
+        verts = list(reversed(verts))
+    return part.face(verts, mat, smooth)
+
+
+def canal_tile(tp, P, u, s0, s1, r0, r1, mat, segs=4, twist=0.0, cap_top=False):
+    """Tuile bombée posée sur le pan P(u, s) de s0 (côté égout, rayon r0) à s1 (rayon r1)"""
+    b0, b1 = P(u, s0), P(u, s1)
+    length = (b1 - b0).length
+    ev = (b1 - b0).normalized()
+    eu = (P(u + 0.1, s0) - b0).normalized()
+    eu = (eu - ev * eu.dot(ev)).normalized()
+    ev = (ev + eu * twist).normalized()          # tuile un peu de travers
+    eu = (eu - ev * eu.dot(ev)).normalized()
+    b1 = b0 + ev * length
+    n = eu.cross(ev).normalized()
+    if n.z < 0:     # repère direct avec la normale vers le haut
+        n, eu = -n, -eu
+
+    def ring(c, r):
+        return [tp.v(c + (eu * math.cos(math.pi * k / segs) + n * math.sin(math.pi * k / segs)) * r) for k in range(segs + 1)]
+
+    lo, hi = ring(b0, r0), ring(b1, r1)
+    for k in range(segs):
+        tp.face([lo[k], hi[k], hi[k + 1], lo[k + 1]], mat, smooth=True)
+    # Bout de la tuile côté égout (face tournée vers le bas de la pente), sommets à part pour garder le lissage
+    tp.face([tp.v(b0 + (eu * math.cos(math.pi * k / segs) + n * math.sin(math.pi * k / segs)) * r0) for k in range(segs + 1)], mat)
+    if cap_top:
+        tp.face([tp.v(b1 + (eu * math.cos(math.pi * k / segs) + n * math.sin(math.pi * k / segs)) * r1) for k in reversed(range(segs + 1))], mat)
+
+
+def tile_palette(b, rng, repairs):
+    """Teinte de chaque tuile : vieilles de toutes les nuances, lichen par plaques, tuiles neuves des réparations"""
+    weights = {"Tuile_Vieille": 4.0, "Tuile_Sombre": 2.0, "Tuile_Delavee": 2.0, "Tuile": 1.5}
+    weights[b.get("tuile", "Tuile")] += 2.0
+    names, w = list(weights), list(weights.values())
+    seed = rng.uniform(0, 100)
+
+    def pick(u, s):
+        for u0, u1, s0, s1 in repairs:
+            if u0 <= u <= u1 and s0 <= s <= s1 and rng.random() < 0.85:
+                return "Tuile_Neuve"
+        if rng.random() < 0.025:
+            return "Tuile_Neuve"        # tuiles changées une à une
+        if noise.noise(Vector((u * 0.5 + seed, s * 0.5, seed))) > 0.3 and rng.random() < 0.7:
+            return "Tuile_Lichen"
+        return rng.choices(names, w)[0]
+    return pick
+
+
+def tile_pane(tp, rng, P, Lu, Ls, pick, holes=()):
+    """Rangs de tuiles sur un pan : u en travers (0..Lu), s le long de la pente depuis l'égout (0..Ls)"""
+    n = max(1, int(Lu / TILE_PITCH))
+    pad = (Lu - n * TILE_PITCH) / 2
+    for k in range(n):
+        u = pad + (k + 0.5) * TILE_PITCH
+        s = -0.05 - rng.uniform(0.0, 0.03)
+        while s < Ls - 0.06:
+            s1 = min(s + TILE_LEN, Ls + 0.03)
+            hole = any(hu0 - 0.12 <= u <= hu1 + 0.12 and s < hs1 and s1 > hs0 for hu0, hu1, hs0, hs1 in holes)
+            if not hole and rng.random() > 0.012:       # quelques tuiles manquantes : le courant apparaît
+                f = rng.uniform(0.94, 1.06)
+                canal_tile(tp, P, u + rng.uniform(-0.012, 0.012), s, s1, TILE_R0 * f, TILE_R1 * f, pick(u, s),
+                           twist=rng.uniform(-0.04, 0.04), cap_top=s1 >= Ls)
+            s += TILE_STEP * rng.uniform(0.95, 1.05)
+
+
+def random_repairs(rng, Lu, Ls):
+    """Zones de tuiles neuves (réparations), en coordonnées du pan"""
+    out = []
+    for _ in range(rng.choice((0, 1, 1, 2))):
+        w, h = rng.uniform(0.8, 2.2), rng.uniform(0.7, 1.8)
+        u0, s0 = rng.uniform(0.2, max(0.3, Lu - w - 0.2)), rng.uniform(0.0, max(0.1, Ls - h))
+        out.append((u0, u0 + w, s0, s0 + h))
+    return out
+
+
+def rive_mortar(part, P, Lu, Ls):
+    """Rives scellées au mortier (bords latéraux du pan)"""
+    for a, c in ((0.0, 0.13), (Lu - 0.13, Lu)):
+        part.prism([P(a, -0.05), P(c, -0.05), P(c, Ls), P(a, Ls)], (0, 0, 0.1), "Mortier")
+
+
+def velux(part, P, uc, sc, w=0.78, h=0.98):
+    """Châssis de toit : cadre gris foncé et vitre, posés sur le pan (les tuiles sont retirées dessous)"""
+    part.prism([P(uc - w / 2, sc - h / 2), P(uc + w / 2, sc - h / 2), P(uc + w / 2, sc + h / 2), P(uc - w / 2, sc + h / 2)],
+               (0, 0, 0.13), "Velux_Cadre")
+    g = [P(uc - w / 2 + 0.07, sc - h / 2 + 0.07), P(uc + w / 2 - 0.07, sc - h / 2 + 0.07),
+         P(uc + w / 2 - 0.07, sc + h / 2 - 0.07), P(uc - w / 2 + 0.07, sc + h / 2 - 0.07)]
+    part.prism([p + Vector((0, 0, 0.13)) for p in g], (0, 0, 0.008), "Vitre")
+    return (uc - w / 2, uc + w / 2, sc - h / 2, sc + h / 2)
+
+
+def sac(part, rng, c, eu, ev, size=1.0):
+    """Sac de gravats blanc à bande jaune, posé à plat, tourné au hasard"""
+    a = rng.uniform(-0.6, 0.6)
+    ex = (eu * math.cos(a) + ev * math.sin(a)).normalized()
+    ey = (ev * math.cos(a) - eu * math.sin(a)).normalized()
+    lx, ly, h = 0.27 * size, 0.18 * size, 0.15 * size
+    part.prism([c - ex * lx - ey * ly, c + ex * lx - ey * ly, c + ex * lx + ey * ly, c - ex * lx + ey * ly], (0, 0, h), "Sac_Gravats")
+    bc = c + ex * lx * 0.3
+    part.prism([bc - ex * 0.05 - ey * (ly + 0.01), bc + ex * 0.05 - ey * (ly + 0.01),
+                bc + ex * 0.05 + ey * (ly + 0.01), bc - ex * 0.05 + ey * (ly + 0.01)], (0, 0, h + 0.008), "Sac_Bande")
+    # Coins un peu affaissés : une bosse au milieu
+    part.prism([c - ex * lx * 0.5 - ey * ly * 0.5, c + ex * lx * 0.5 - ey * ly * 0.5,
+                c + ex * lx * 0.5 + ey * ly * 0.5, c - ex * lx * 0.5 + ey * ly * 0.5], (0, 0, h + 0.035), "Sac_Gravats")
+
+
+def bache(tp, part, rng, P, u0, u1, s0, s1):
+    """Bâche noire posée sur les tuiles, bosselée, retombant sur ses bords, tenue par des sacs de gravats"""
+    nu, ns = max(2, int((u1 - u0) / 0.3)), max(2, int((s1 - s0) / 0.3))
+    seed = rng.uniform(0, 50)
+    grid = []
+    for i in range(nu + 1):
+        row = []
+        for j in range(ns + 1):
+            u, s = u0 + (u1 - u0) * i / nu, s0 + (s1 - s0) * j / ns
+            edge = min(i, nu - i, j, ns - j)
+            h = 0.105 if edge == 0 else 0.18 + 0.04 * noise.noise(Vector((u * 0.9 + seed, s * 0.9, seed)))
+            row.append(tp.v(P(u, s) + Vector((0, 0, h))))
+        grid.append(row)
+    for i in range(nu):
+        for j in range(ns):
+            face_up(tp, [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], "Bache_Noire", smooth=True)
+    eu = (P(u0 + 0.1, s0) - P(u0, s0)).normalized()
+    ev = (P(u0, s0 + 0.1) - P(u0, s0)).normalized()
+    # Sacs sur les bords (là où le vent soulève) et quelques-uns au milieu
+    u = u0 + rng.uniform(0.2, 0.5)
+    while u < u1 - 0.2:
+        for s in (s0 + 0.12, s1 - 0.12):
+            if rng.random() < 0.65:
+                sac(part, rng, P(u + rng.uniform(-0.15, 0.15), s + rng.uniform(-0.1, 0.12)) + Vector((0, 0, 0.1)), eu, ev)
+        u += rng.uniform(0.7, 1.1)
+    s = s0 + 0.6
+    while s < s1 - 0.4:
+        for uu in (u0 + 0.12, u1 - 0.12):
+            if rng.random() < 0.55:
+                sac(part, rng, P(uu + rng.uniform(-0.1, 0.12), s + rng.uniform(-0.15, 0.15)) + Vector((0, 0, 0.1)), eu, ev)
+        s += rng.uniform(0.7, 1.1)
+    for _ in range(rng.randint(1, 3)):
+        sac(part, rng, P(rng.uniform(u0 + 0.5, u1 - 0.5), rng.uniform(s0 + 0.5, s1 - 0.5)) + Vector((0, 0, 0.2)), eu, ev, 0.9)
+
+
+RESERVED = []       # emplacements de façade déjà pris par un décor posé plus tard (enseigne, lampadaire) : (b, côté, u0, u1, z0, z1)
+RAIN_PIPES = []     # descentes d'eau à poser au bout des gouttières : (b, côté, u, z de la gouttière, débord)
+CHIMNEY_TOP = {}    # hauteur du haut de chaque cheminée (antenne sanglée dessus)
+
+
+def gutter(part, b, side, a, c, out, zg):
+    """Gouttière pendante en zinc le long d'un égout (de a à c), fonds aux deux bouts, crochets ; une descente d'eau
+    à chaque bout (sauf contre un voisin), décalée si une ouverture est dessous"""
+    mat = "Zinc" if b["style"] != "vieux" else "Zinc_Vieux"
+    part.cyl(a, c, 0.065, mat, segs=6)
+    for p in (a, c):
+        part.cyl(p, p + (c - a).normalized() * (0.004 if p is a else -0.004), 0.072, mat, segs=6)
+    L = side_len(b, side)
+    for k in range(int((c - a).length / 0.7) + 1):
+        h = a.lerp(c, min(1.0, k * 0.7 / max(0.01, (c - a).length)))
+        part.box(h - Vector((0.012, 0.012, 0.08)), h + Vector((0.012, 0.012, -0.05)), "Metal")
+    for u in ((0.25, L - 0.25) if L > 4.5 else (L - 0.25,)):
+        RAIN_PIPES.append((b, side, u, zg, out))
+
+
 def eave_trim(part, b, rng, wall_pt, out_dir, along, L, eave, under_z, style):
-    """Génoise (rangs de tuiles en encorbellement) ou chevrons de bois sous l'égout"""
+    """Génoise (rangs de tuiles en encorbellement noyés dans le mortier, bouts de tuiles visibles) ou chevrons de bois"""
     def abox(p, q, mat):
         part.box((min(p.x, q.x), min(p.y, q.y), min(p.z, q.z)), (max(p.x, q.x), max(p.y, q.y), max(p.z, q.z)), mat)
     if style == "chevrons":
@@ -893,24 +1393,20 @@ def eave_trim(part, b, rng, wall_pt, out_dir, along, L, eave, under_z, style):
         for k in range(rows):
             out = 0.1 * (k + 1)
             z0, z1 = eave - 0.13 * (rows - k), eave - 0.13 * (rows - k - 1) - 0.01
-            abox(wall_pt + along * -0.02 + Vector((0, 0, z0)), wall_pt + along * (L + 0.02) + out_dir * out + Vector((0, 0, z1)), "Genoise")
-
-
-def tile_patches(part, rng, surface, n, mat_choices):
-    """Tuiles rapiécées : petits carrés posés sur le pan (surface(s, t) -> point du dessus du toit, s et t dans [0, 1])"""
-    for _ in range(n):
-        s, t = rng.uniform(0.1, 0.8), rng.uniform(0.05, 0.85)
-        ds, dt = rng.uniform(0.06, 0.15), rng.uniform(0.04, 0.12)
-        pts = [surface(s, t), surface(s + ds, t), surface(s + ds, t + dt), surface(s, t + dt)]
-        part.prism([p + Vector((0, 0, 0.075)) for p in pts], (0, 0, -0.03), rng.choice(mat_choices))
+            abox(wall_pt + along * -0.02 + Vector((0, 0, z0)), wall_pt + along * (L + 0.02) + out_dir * (out - 0.04) + Vector((0, 0, z1)), "Mortier")
+            u, zc = 0.1 + 0.11 * (k % 2), (z0 + z1) / 2
+            while u < L - 0.05:   # bouts de tuiles du rang, décalés d'un rang à l'autre
+                c = wall_pt + along * u + out_dir * (out - 0.06) + Vector((0, 0, zc))
+                part.cyl(c, c + out_dir * 0.06, 0.055, rng.choice(("Genoise", "Tuile_Vieille", "Tuile_Sombre")), segs=6)
+                u += 0.22
 
 
 def build_gable_roof(b, coll):
-    """Deux pans (faîtage selon Y), tuiles canal, faîtière, génoise ou chevrons, gouttières pendantes"""
+    """Deux pans (faîtage selon Y) en tuile canal, faîtage et rives au mortier, génoise ou chevrons, gouttières"""
     part = Part(f"{b['name']}_Toit", coll)
+    tp = Part(f"{b['name']}_Tuiles", coll)
     rng = random.Random(b["name"] + "/toit")
     x0, x1, y0, y1, eave, ridge = b["x0"], b["x1"], b["y0"], b["y1"], b["eave"], b["roof"][1]
-    tile = b.get("tuile", "Tuile")
     ov, ovg, t = (0.45 if b.get("eaves") == "chevrons" else 0.35), 0.25, 0.16
     xc = (x0 + x1) / 2
     s = (ridge - eave) / (xc - x0)
@@ -919,80 +1415,149 @@ def build_gable_roof(b, coll):
     def zu(x):
         return eave + s * (xc - abs(x - xc) - x0)
 
-    ya, yb = y0 - ovg, y1 + ovg
+    mit = b.get("mitoyen", {})
+    ya, yb = y0 - (0.02 if "-y" in mit else ovg), y1 + (0.02 if "+y" in mit else ovg)   # pas de débord contre un voisin
+    Lu = yb - ya
     for sign in (-1, 1):
-        xe = xc + sign * (xc - x0 + ov)
+        eave_side = "-x" if sign < 0 else "+x"
+        ov_s = 0.02 if eave_side in mit else ov
+        xe = xc + sign * (xc - x0 + ov_s)
         bottom = [Vector((xe, ya, zu(xe))), Vector((xc, ya, ridge)), Vector((xc, yb, ridge)), Vector((xe, yb, zu(xe)))]
         top = [p + Vector((0, 0, lift)) for p in bottom]
         vb, vt = [part.v(p) for p in bottom], [part.v(p) for p in top]
-        part.face(vt, tile)
+        part.face(vt, "Tuile_Courant")
         part.face(list(reversed(vb)), "Genoise")
         for i in range(4):
             j = (i + 1) % 4
-            part.face([vb[i], vb[j], vt[j], vt[i]], tile)
-        n = int((yb - ya) / 0.24)
-        for k in range(n):
-            yy = ya + (k + 0.5) * (yb - ya) / n
-            xa = xc + sign * 0.08
-            za = zu(xa) + lift - 0.005
-            part.prism([(xa, yy - 0.08, za), (xa, yy + 0.08, za), (xa, yy, za + 0.065)], (xe - xa, 0, zu(xe) - zu(xa)), tile)
+            part.face([vb[i], vb[j], vt[j], vt[i]], "Tuile_Courant")
+        Ls = math.hypot(xc - xe, ridge - zu(xe))
+
+        def P(u, s_, xe=xe, Ls=Ls):
+            x = xe + (xc - xe) * s_ / Ls
+            return Vector((x, ya + u, zu(x) + lift))
+
+        holes = [velux(part, P, uc, sc) for sg, uc, sc in b.get("velux", ()) if sg == sign]
+        tile_pane(tp, rng, P, Lu, Ls - 0.1, tile_palette(b, rng, random_repairs(rng, Lu, Ls)), holes)
+        rive_mortar(part, P, Lu, Ls)
+        for sg, bu0, bu1, bs0, bs1 in b.get("bache", ()):
+            if sg == sign:
+                bache(tp, part, rng, P, bu0, bu1, bs0, bs1)
         xw = x0 if sign < 0 else x1
+        if eave_side in mit:
+            continue
         eave_trim(part, b, rng, Vector((xw, y0, 0)), Vector((sign, 0, 0)), Vector((0, 1, 0)), y1 - y0, eave, zu(xe),
                   b.get("eaves", "genoise3"))
-        # Gouttière en zinc (absente sur les maisons anciennes : l'eau tombe de la génoise)
-        if b["style"] != "vieux":
-            part.cyl((xe - sign * 0.06, ya, zu(xe) - 0.05), (xe - sign * 0.06, yb, zu(xe) - 0.05), 0.065, "Zinc", segs=6)
-        surf = (lambda sg, xe_: (lambda s_, t_: Vector((xc + (xe_ - xc) * s_, ya + (yb - ya) * t_, zu(xc + (xe_ - xc) * s_) + lift))))(sign, xe)
-        tile_patches(part, rng, surf, rng.randint(3, 7), ("Tuile_Vieille", "Tuile_Delavee"))
-    part.cyl((xc, ya - 0.02, ridge + lift + 0.02), (xc, yb + 0.02, ridge + lift + 0.02), 0.13, tile, segs=8)
+        # Gouttière en zinc sur tous les égouts, descente d'eau à chaque bout
+        gutter(part, b, eave_side, Vector((xe - sign * 0.06, ya, zu(xe) - 0.05)), Vector((xe - sign * 0.06, yb, zu(xe) - 0.05)),
+               ov_s - 0.06, zu(xe) - 0.05)
+    # Faîtage : grosses tuiles bombées scellées au mortier
+    zr = ridge + lift
+    for sg in (-1, 1):
+        part.box((xc + sg * 0.08 - 0.06, ya - 0.02, zr - 0.06), (xc + sg * 0.08 + 0.06, yb + 0.02, zr + 0.05), "Mortier")
+
+    def PR(u, s_):
+        return Vector((xc + u, ya - 0.03 + s_, zr + 0.01))
+    u = 0.0
+    while u < Lu + 0.04:
+        u1 = min(u + 0.46, Lu + 0.06)
+        canal_tile(tp, PR, 0.0, u, u1, 0.15, 0.13, rng.choice(("Tuile_Vieille", "Tuile_Sombre", "Tuile_Delavee", "Tuile_Lichen")),
+                   segs=5, twist=rng.uniform(-0.03, 0.03), cap_top=u1 >= Lu)
+        u += 0.4
     if b.get("chimney"):
         cx, cy = b["chimney"]
         zb = zu(cx)
+        CHIMNEY_TOP[b["name"]] = ridge + 0.98
         part.box((cx - 0.33, cy - 0.42, zb), (cx + 0.33, cy + 0.42, ridge + 0.9), b["facade"])
+        part.box((cx - 0.38, cy - 0.47, zb + lift - 0.05), (cx + 0.38, cy + 0.47, zb + lift + 0.12), "Mortier")   # solin
         part.box((cx - 0.4, cy - 0.5, ridge + 0.9), (cx + 0.4, cy + 0.5, ridge + 0.98), "Pierre")
         for dy in (-0.2, 0.2):  # deux tuiles posées en chapeau
-            part.box((cx - 0.3, cy + dy - 0.09, ridge + 0.98), (cx + 0.3, cy + dy + 0.09, ridge + 1.15), tile)
+            part.box((cx - 0.3, cy + dy - 0.09, ridge + 0.98), (cx + 0.3, cy + dy + 0.09, ridge + 1.15), "Tuile_Vieille")
+    tp.finish(recalc=False)
     return part.finish()
 
 
 def build_shed_roof(b, coll):
-    """Toit à un pan (appentis), bas côté `low`, monte de `rise` ; remplit les pignons et le haut du mur arrière"""
+    """Toit à un pan (appentis) en tuile canal, bas côté `low`, monte de `rise` ; remplit les pignons et le haut du mur arrière"""
     part = Part(f"{b['name']}_Toit", coll)
+    tp = Part(f"{b['name']}_Tuiles", coll)
     rng = random.Random(b["name"] + "/toit")
     _, low, rise = b["roof"]
-    tile = b.get("tuile", "Tuile")
     o, t, n, L = side_frame(b, low)
     D = (b["y1"] - b["y0"]) if low in ("-y", "+y") else (b["x1"] - b["x0"])
     inward = -n
     e = b["eave"]
     s = rise / D
     ov, ovs, th = (0.45 if b.get("eaves") == "chevrons" else 0.38), 0.18, 0.16
+    mit = b.get("mitoyen", {})
+    i_low = SIDES.index(low)
+    ovs0 = 0.02 if SIDES[i_low - 1] in mit else ovs           # extrémité u = 0 du pan
+    ovs1 = 0.02 if SIDES[(i_low + 1) % 4] in mit else ovs     # extrémité u = L
+    if low in mit:
+        ov = 0.02
     lift = th * math.sqrt(1 + s * s)
+    sq = math.sqrt(1 + s * s)
 
-    def P(u, v, dz=0.0):
+    def Pw(u, v, dz=0.0):
         return o + t * u + inward * v + Vector((0, 0, e + s * v + dz))
 
-    bot = [P(-ovs, -ov), P(L + ovs, -ov), P(L + ovs, D + 0.12), P(-ovs, D + 0.12)]
-    part.prism(bot, (0, 0, lift), tile)
-    n_r = int((L + 2 * ovs) / 0.24)
-    for k in range(n_r):
-        u = -ovs + (k + 0.5) * (L + 2 * ovs) / n_r
-        part.prism([P(u - 0.08, -ov, lift - 0.005), P(u + 0.08, -ov, lift - 0.005), P(u, -ov, lift + 0.06)],
-                   P(u, D, 0) - P(u, -ov, 0), tile)
+    bot = [Pw(-ovs0, -ov), Pw(L + ovs1, -ov), Pw(L + ovs1, D + 0.12), Pw(-ovs0, D + 0.12)]
+    part.prism(bot, (0, 0, lift), "Tuile_Courant")
+    Lu, Ls = L + ovs0 + ovs1, (D + 0.12 + ov) * sq
+
+    def P(u, s_):
+        return Pw(-ovs0 + u, -ov + s_ / sq, lift)
+
+    holes = [velux(part, P, uc, sc) for _, uc, sc in b.get("velux", ())]
+    tile_pane(tp, rng, P, Lu, Ls, tile_palette(b, rng, random_repairs(rng, Lu, Ls)), holes)
+    rive_mortar(part, P, Lu, Ls)
+    for _, bu0, bu1, bs0, bs1 in b.get("bache", ()):
+        bache(tp, part, rng, P, bu0, bu1, bs0, bs1)
     # Pignons latéraux et haut du mur arrière, à l'enduit de la façade
     wall = 0.25
     for u, du in ((0.0, wall), (L, -wall)):
-        part.prism([P(u, 0, -s * 0) - Vector((0, 0, 0)), P(u, D, 0), P(u, D, 0) - Vector((0, 0, rise))], t * du, b["facade"])
-    hb = [o + t * 0 + inward * D + Vector((0, 0, e)), o + t * L + inward * D + Vector((0, 0, e)),
-          o + t * L + inward * D + Vector((0, 0, e + rise)), o + t * 0 + inward * D + Vector((0, 0, e + rise))]
+        part.prism([Pw(u, 0), Pw(u, D, 0), Pw(u, D, 0) - Vector((0, 0, rise))], t * du, b["facade"])
+    hb = [o + inward * D + Vector((0, 0, e)), o + t * L + inward * D + Vector((0, 0, e)),
+          o + t * L + inward * D + Vector((0, 0, e + rise)), o + inward * D + Vector((0, 0, e + rise))]
     part.prism(hb, inward * -wall, b["facade"])
-    eave_trim(part, b, rng, o, n, t, L, e, e - s * ov, b.get("eaves", "genoise2"))
-    if b["style"] != "vieux":
-        g = P(0, -ov + 0.06, -0.05)
-        part.cyl(g - t * ovs, g + t * (L + ovs), 0.065, "Zinc", segs=6)
-    tile_patches(part, rng, lambda s_, t_: P(-ovs + (L + 2 * ovs) * t_, -ov + (D + ov) * s_, lift), rng.randint(2, 6),
-                 ("Tuile_Vieille", "Tuile_Delavee"))
+    # Haut du pan scellé contre le mur
+    part.prism([P(0, Ls - 0.12), P(Lu, Ls - 0.12), P(Lu, Ls + 0.02), P(0, Ls + 0.02)], (0, 0, 0.14), "Mortier")
+    if low not in mit:
+        eave_trim(part, b, rng, o, n, t, L, e, e - s * ov, b.get("eaves", "genoise2"))
+        g = Pw(0, -ov + 0.06, -0.05)
+        gutter(part, b, low, g - t * ovs0, g + t * (L + ovs1), ov - 0.06, g.z)
+    if b.get("chimney"):    # conduit maçonné qui sort du pan, chapeau de tuiles
+        cx, cy = b["chimney"]
+        zb = roof_z(b, cx, cy) - 0.25
+        top = zb + 1.15
+        part.box((cx - 0.3, cy - 0.38, zb), (cx + 0.3, cy + 0.38, top), b["facade"])
+        part.box((cx - 0.35, cy - 0.43, zb + 0.2), (cx + 0.35, cy + 0.43, zb + 0.32), "Mortier")   # solin
+        part.box((cx - 0.36, cy - 0.44, top), (cx + 0.36, cy + 0.44, top + 0.08), "Pierre")
+        for dy in (-0.18, 0.18):
+            part.box((cx - 0.27, cy + dy - 0.09, top + 0.08), (cx + 0.27, cy + dy + 0.09, top + 0.24), "Tuile_Vieille")
+        CHIMNEY_TOP[b["name"]] = top + 0.08
+    tp.finish(recalc=False)
     return part.finish()
+
+
+def roof_z(b, x, y):
+    """Hauteur du dessus des tuiles en (x, y) (antennes, câbles posés sur le toit)"""
+    e, roof = b["eave"], b["roof"]
+    if roof[0] == "gable":
+        xc = (b["x0"] + b["x1"]) / 2
+        s = (roof[1] - e) / (xc - b["x0"])
+        return e + s * (xc - abs(x - xc) - b["x0"]) + 0.16 * math.sqrt(1 + s * s) + 0.08
+    if roof[0] == "shed":
+        _, low, rise = roof
+        o, t, n, L = side_frame(b, low)
+        D = (b["y1"] - b["y0"]) if low in ("-y", "+y") else (b["x1"] - b["x0"])
+        v = (Vector((x, y, 0)) - o).dot(-n)
+        return e + rise / D * v + 0.16 * math.sqrt(1 + (rise / D) ** 2) + 0.08
+    return e
+
+
+def frac(b, fx, fy):
+    """Point de l'emprise en fractions (0..1) : suit le bâtiment quand on le déplace ou l'agrandit"""
+    return b["x0"] + (b["x1"] - b["x0"]) * fx, b["y0"] + (b["y1"] - b["y0"]) * fy
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -1024,30 +1589,31 @@ W, D_, S, G, M, A = "window", "door", "shop", "garage", "muree", "atelier"
 bldg("Maison_BasGauche", 9.61, 21.16, 4.77, 16.32, 5.82, "1900", "Enduit_Creme", ["-x"], ("gable", 7.05),
      ground=[op(W, "-x", 1.4, 2.3, 0.9, 2.45, grille=True), op(W, "-x", 3.0, 3.9, 0.9, 2.45, grille=True),
              op(D_, "-x", 5.0, 6.2, 0.0, 2.75), op(G, "-x", 7.6, 10.2, 0.0, 2.55)],
-     shutter="Volet_Bleu_Passe", chimney=(18.4, 13.5), balcon=False)
+     shutter="Volet_Bleu_Passe", chimney=(18.4, 13.5), balcon=False, velux=[(-1, 4.2, 2.6), (-1, 8.1, 3.4)])
 bldg("Maison_BasDroite", -21.04, -9.86, 5.31, 16.86, 5.82, "vieux", "Enduit_Sable", ["+x"], ("gable", 6.9),
      ground=[op(W, "+x", 1.5, 2.2, 1.0, 1.85, grille=True), op(D_, "+x", 3.8, 4.95, 0.0, 2.6, arch=True),
              op(M, "+x", 7.0, 8.5, 0.0, 2.3), op(W, "+x", 9.6, 10.25, 1.05, 1.85, grille=True)],
      chimney=(-18.2, 8.2))
 # Rue du haut (chantier)
-bldg("Maison_HautGauche", 8.45, 19.63, -23.38, -11.84, 5.82, "vieux", "Crepi_Ocre", ["-x", "-y"], ("gable", 6.9),
+bldg("Maison_HautGauche", 8.45, 16.55, -23.38, -11.84, 5.82, "vieux", "Crepi_Ocre", ["-x", "-y"], ("gable", 6.9),
      ground=[op(W, "-x", 1.8, 2.5, 1.0, 1.85, grille=True), op(D_, "-x", 4.9, 6.05, 0.0, 2.6, arch=True),
              op(W, "-x", 7.8, 8.5, 1.0, 1.85, grille=True), op(M, "-x", 9.5, 10.6, 0.0, 2.2),
              op(G, "-y", 1.4, 3.9, 0.0, 2.5), op(W, "-y", 6.4, 7.1, 1.0, 1.85, grille=True)],
-     chimney=(16.5, -20.5))
+     chimney=(14.9, -20.5), velux=[(-1, 7.6, 3.0)], bache=[(-1, 2.0, 5.6, 1.4, 4.0)])
 bldg("Immeuble_Gauche", 16.60, 27.78, -13.43, -1.88, 10.18, "1900", "Enduit_Rose_Passe", ["-x"], ("gable", 12.2),
      ground=[op(W, "-x", 1.3, 2.2, 0.9, 2.7, grille=True), op(W, "-x", 3.0, 3.9, 0.9, 2.7, grille=True),
              op(D_, "-x", 5.15, 6.4, 0.0, 3.0), op(W, "-x", 7.6, 8.5, 0.9, 2.7, grille=True),
              op(W, "-x", 9.3, 10.2, 0.9, 2.7, grille=True)],
-     shutter="Volet_Vert_Passe", chimney=(25.0, -4.5))
+     shutter="Volet_Vert_Passe", chimney=(25.0, -4.5), velux=[(-1, 3.5, 3.2), (-1, 9.4, 3.2)])
 bldg("Bar_Droite", -11.99, -7.66, -13.32, -6.12, 3.72, "vieux", "Enduit_Sable", ["+x"], ("gable", 4.4),
      ground=[op(S, "+x", 0.8, 2.6, 0.0, 2.35), op(D_, "+x", 3.15, 4.05, 0.0, 2.3), op(W, "+x", 5.6, 6.5, 1.0, 2.0, grille=True)],
-     eaves="genoise2")
+     eaves="genoise2", bache=[(1, 1.6, 4.6, 0.3, 1.9)])
 bldg("Boutique_ButDroite", -11.99, -8.70, -5.99, -2.70, 3.64, "vieux", "Enduit_Gris", ["+x"], ("shed", "+x", 0.8),
-     ground=[op(S, "+x", 0.4, 2.9, 0.0, 2.68)], cote_terrain=True)
-bldg("Atelier_Droite", -16.92, -12.12, -13.71, -5.74, 3.93, "vieux", "Crepi_Ocre", ["-x"], ("shed", "-x", 0.9),
+     ground=[op(S, "+x", 0.4, 2.9, 0.0, 2.68)], cote_terrain=True,
+     chimney=(-10.1, -3.15), bache=[(1, 0.3, 1.9, 0.35, 2.3)])   # le seul toit bien vu de la caméra : travaux dessus
+bldg("Atelier_Droite", -16.92, -12.12, -13.66, -6.86, 3.93, "vieux", "Crepi_Ocre", ["-x"], ("shed", "-x", 0.9),
      ground=[op(G, "-x", 2.0, 5.0, 0.0, 2.6), op(W, "-x", 6.0, 6.7, 1.1, 1.9, grille=True)])
-bldg("Entrepot_Droite", -18.10, -12.05, -6.84, -0.80, 5.19, "1900", "Enduit_Gris", ["-x"], ("shed", "-x", 0.9),
+bldg("Entrepot_Droite", -18.10, -12.05, -6.84, -1.41, 5.19, "1900", "Enduit_Gris", ["-x"], ("shed", "-x", 0.9),
      ground=[op(G, "-x", 1.0, 3.6, 0.0, 2.8), op(D_, "-x", 4.3, 5.2, 0.0, 2.3, imposte=False)],
      openings_extra=[op(A, "-x", 0.8, 5.2, 3.0, 4.6)], atelier=True)
 # Derrière les buts : ateliers à verrière (le brouillon avait une grande fenêtre côté terrain)
@@ -1072,37 +1638,265 @@ for i, (x0, x1, y0, y1, h, st, fac) in enumerate(((-6.21, 6.21, -57.52, -45.1, 6
     ground = [op(S, "+y", 0.8, L / 2 - 1.0, 0.0, 2.6), op(D_, "+y", L / 2 + 0.2, L / 2 + 1.35, 0.0, 2.6, arch=(st == "vieux")),
               op(G if st == "vieux" else S, "+y", L / 2 + 2.2, L - 0.8, 0.0, 2.5)]
     bldg(f"Fond_{i + 1}", x0, x1, y0, y1, h, st, fac, ["+y"], ("shed", "+y", 1.2), ground=ground,
-         shutter=random.Random(i).choice(("Volet_Gris_Passe", "Volet_Vert_Passe", "Volet_Bleu_Passe")))
+         shutter=random.Random(i).choice(("Volet_Gris_Passe", "Volet_Vert_Passe", "Volet_Bleu_Passe")),
+         hors_champ=True)   # aucune caméra du jeu ne voit la rangée du fond (analyse des profils) : pas exportée
 
-for b in BUILDINGS:
-    b["openings"] += b.pop("openings_extra", [])
-    rng = random.Random(b["name"])
-    {"vieux": gen_vieux, "1900": gen_1900, "1950": gen_1950}[b["style"]](b, rng)
-B = {b["name"]: b for b in BUILDINGS}
+# --------------------------------------------------------------------------------------------------------------
+# Repères : ce que tu modifies à la main dans Blender (mode d'emploi dans Blender/README.md)
+#   Chaque bâtiment a une boîte en fil de fer qui porte son nom (son volume : emprise et hauteur sous le toit ; ses
+#   réglages sont dans ses propriétés personnalisées). Chaque ouverture est une boîte collée au mur, enfant du
+#   bâtiment (pivot en bas au milieu, X le long du mur) ; la cheminée est un petit repère. On déplace, duplique
+#   (Maj+D), agrandit les repères, puis on relance ce script : murs, trous, détails et toits sont reconstruits autour.
+#   Premier lancement : repères créés d'après les définitions ci-dessus. Ensuite ce sont eux qui font foi.
+# --------------------------------------------------------------------------------------------------------------
+REPORT = []    # avertissements de la construction (aussi écrits dans le texte « Impasse_rapport » du .blend)
+
+
+def report(msg):
+    REPORT.append(msg)
+    print("[build_impasse] " + msg)
+
+
+KIND_FR = {"window": "Fenetre", "door": "Porte", "shop": "Vitrine", "garage": "Garage", "muree": "Muree", "atelier": "Verriere"}
+FR_KIND = {v: k for k, v in KIND_FR.items()}
+OPENING_GEOM = ("kind", "side", "u0", "u1", "z0", "z1")
+BUILDING_GEOM = ("name", "x0", "x1", "y0", "y1", "eave", "openings", "chimney", "mitoyen", "repeint", "reliefs", "coll")
+MARKER_COLORS = {"batiment": (1.0, 0.55, 0.1, 1.0), "ouverture": (0.2, 0.75, 1.0, 1.0), "cheminee": (1.0, 0.25, 0.25, 1.0)}
+
+
+def opening_key(o):
+    return (SIDES.index(o["side"]), round(o["z0"], 3), round(o["u0"], 3))
+
+
+def set_props(obj, d):
+    for k, v in d.items():
+        obj[k] = v if isinstance(v, (bool, int, float, str)) else "json:" + json.dumps(v)
+
+
+def get_props(obj):
+    out = {}
+    for k in obj.keys():
+        if k in ("repere", "type") or k.startswith("_"):
+            continue
+        v = obj[k]
+        if isinstance(v, str) and v.startswith("json:"):
+            v = json.loads(v[5:])
+        elif hasattr(v, "to_list"):
+            v = v.to_list()
+        out[k] = v
+    return out
+
+
+def box_verts(x0, x1, y0, y1, z0, z1):
+    return [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+
+
+def marker(name, coll, verts, matrix, kind, parent=None):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    obj = bpy.data.objects.new(name, me)
+    coll.objects.link(obj)
+    obj.display_type = "WIRE"
+    obj.show_in_front = True
+    obj.hide_render = True
+    obj.color = MARKER_COLORS[kind]
+    obj["repere"] = kind
+    if parent is not None:
+        obj.parent = parent
+        obj.matrix_parent_inverse = parent.matrix_world.inverted()
+    obj.matrix_world = matrix
+    return obj
+
+
+def create_markers(b, coll):
+    x0, x1, y0, y1, e = b["x0"], b["x1"], b["y0"], b["y1"], b["eave"]
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    vol = marker(b["name"], coll, box_verts(x0 - cx, x1 - cx, y0 - cy, y1 - cy, 0.0, e), Matrix.Translation((cx, cy, 0.0)), "batiment")
+    set_props(vol, {k: v for k, v in b.items() if k not in BUILDING_GEOM})
+    bpy.context.view_layer.update()
+    for i, o in enumerate(b["openings"]):
+        _, t, _, _ = side_frame(b, o["side"])
+        w, h = o["u1"] - o["u0"], o["z1"] - o["z0"]
+        base = sp(b, o["side"], (o["u0"] + o["u1"]) / 2, o["z0"])
+        m = marker(f"{b['name']}.{KIND_FR[o['kind']]}.{i + 1:02d}", coll, box_verts(-w / 2, w / 2, -0.1, 0.1, 0.0, h),
+                   Matrix.Translation(base) @ Matrix.Rotation(math.atan2(t.y, t.x), 4, "Z"), "ouverture", parent=vol)
+        m["type"] = KIND_FR[o["kind"]]
+        set_props(m, {k: v for k, v in o.items() if k not in OPENING_GEOM})
+    if b.get("chimney"):
+        hx, hy = b["chimney"]
+        top = (b["roof"][1] if b["roof"][0] == "gable" else e + 1.0) + 0.9
+        marker(f"{b['name']}.Cheminee", coll, box_verts(-0.33, 0.33, -0.42, 0.42, e, top), Matrix.Translation((hx, hy, 0.0)),
+               "cheminee", parent=vol)
+
+
+def world_verts(obj):
+    return [obj.matrix_world @ v.co for v in obj.data.vertices]
+
+
+def read_markers():
+    """Bâtiments relus dans les repères (None s'il n'y en a pas encore)"""
+    vols = sorted((o for o in scene.objects if o.get("repere") == "batiment" and o.type == "MESH"), key=lambda o: o.name)
+    if not vols:
+        return None
+    out = []
+    for o in vols:
+        ws = world_verts(o)
+        b = get_props(o)
+        b.update(name=o.name, coll=o.users_collection[0].name, openings=[],
+                 x0=round(min(v.x for v in ws), 4), x1=round(max(v.x for v in ws), 4),
+                 y0=round(min(v.y for v in ws), 4), y1=round(max(v.y for v in ws), 4), eave=round(max(v.z for v in ws), 4))
+        out.append(b)
+    for m in sorted((o for o in scene.objects if o.get("repere") in ("ouverture", "cheminee") and o.type == "MESH"),
+                    key=lambda o: o.name):
+        ws = world_verts(m)
+        c = sum(ws, Vector()) / len(ws)
+        if m["repere"] == "cheminee":
+            host = next((b for b in out if b["x0"] <= c.x <= b["x1"] and b["y0"] <= c.y <= b["y1"]), None)
+            if host is None:
+                report(f"Cheminée {m.name} hors de tout bâtiment : ignorée")
+            else:
+                host["chimney"] = (round(c.x, 4), round(c.y, 4))
+            continue
+        best = None    # mur le plus proche ; à égalité (murs mitoyens), le bâtiment parent du repère
+        parent = m.parent.name if m.parent else None
+        for b in out:
+            for side in SIDES:
+                org, t, n, L = side_frame(b, side)
+                d, u = (c - org).dot(n), (c - org).dot(t)
+                if -0.3 <= u <= L + 0.3 and abs(d) < 0.6:
+                    score = abs(d) + (0.0 if 0 <= u <= L else 0.3) + (0.0 if b["name"] == parent else 0.01)
+                    if best is None or score < best[0]:
+                        best = (score, b, side)
+        if best is None:
+            report(f"Ouverture {m.name} loin de tout mur (plus de 60 cm) : ignorée")
+            continue
+        _, b, side = best
+        org, t, n, L = side_frame(b, side)
+        dd = (c - org).dot(n)
+        if abs(dd) > 0.002:     # repère recollé sur son mur (mur déplacé en mode Édition, repère posé à main levée)
+            m.matrix_world = Matrix.Translation(-n * dd) @ m.matrix_world
+            bpy.context.view_layer.update()
+            ws = world_verts(m)
+        us = [(v - org).dot(t) for v in ws]
+        o = dict(kind=FR_KIND.get(m.get("type"), "window"), side=side,
+                 u0=round(max(0.0, min(us)), 4), u1=round(min(L, max(us)), 4),
+                 z0=round(max(0.0, min(v.z for v in ws)), 4), z1=round(max(v.z for v in ws), 4))
+        o.update(get_props(m))
+        if o["u1"] - o["u0"] < 0.2 or o["z1"] - o["z0"] < 0.2:
+            report(f"Ouverture {m.name} trop petite ou hors du mur : ignorée")
+            continue
+        b["openings"].append(o)
+    for b in out:
+        b["openings"].sort(key=opening_key)
+        b["balcons"] = [(s_, max(0.1, u0), min(side_len(b, s_) - 0.1, u1), z) for s_, u0, u1, z in b.get("balcons", [])
+                        if min(side_len(b, s_) - 0.1, u1) - max(0.1, u0) > 0.5]
+    return out
+
+
+def check_layout():
+    """Mitoyennetés (toits sans débord contre un voisin) et bâtiments qui se rentrent dedans"""
+    for b in BUILDINGS:
+        b["mitoyen"] = {}
+    for a in BUILDINGS:
+        for c in BUILDINGS:
+            if c is a:
+                continue
+            ox = min(a["x1"], c["x1"]) - max(a["x0"], c["x0"])
+            oy = min(a["y1"], c["y1"]) - max(a["y0"], c["y0"])
+            if ox > 0.02 and oy > 0.02 and a["name"] < c["name"]:
+                report(f"{a['name']} et {c['name']} se rentrent dedans ({ox:.2f} x {oy:.2f} m)")
+            gap = 0.7    # voisin à moins de 70 cm : mur mitoyen, pas de débord de toit ni de décor de ce côté
+            if oy > 0.3:
+                if -0.05 <= c["x0"] - a["x1"] < gap:
+                    a["mitoyen"].setdefault("+x", c["name"])
+                if -0.05 <= a["x0"] - c["x1"] < gap:
+                    a["mitoyen"].setdefault("-x", c["name"])
+            if ox > 0.3:
+                if -0.05 <= c["y0"] - a["y1"] < gap:
+                    a["mitoyen"].setdefault("+y", c["name"])
+                if -0.05 <= a["y0"] - c["y1"] < gap:
+                    a["mitoyen"].setdefault("-y", c["name"])
+
+
+SCRIPT_VERSION = 2   # augmenter et ajouter une étape dans migrate_markers quand une retouche doit toucher les repères
+
+
+def migrate_markers():
+    """Met à jour les repères d'un .blend construit par une version précédente du script, sans toucher au reste de
+    ce que tu as réglé (seules les propriétés citées ici changent)"""
+    v = scene.get("impasse_version", 1)
+    if v < 2:
+        # Travaux de toiture, cheminée et antenne ramenés sur le toit de la boutique (le seul que la caméra voit bien)
+        vol = next((o for o in scene.objects if o.get("repere") == "batiment" and o.name == "Boutique_ButDroite"), None)
+        if vol is not None:
+            vol["bache"] = "json:" + json.dumps([[1, 0.3, 1.9, 0.35, 2.3]])
+            if not any(c.get("repere") == "cheminee" for c in vol.children):
+                coll = vol.users_collection[0]
+                marker("Boutique_ButDroite.Cheminee", coll, box_verts(-0.3, 0.3, -0.38, 0.38, 3.9, 5.3),
+                       Matrix.Translation((-10.1, -3.15, 0.0)), "cheminee", parent=vol)
+            print("[build_impasse] repères mis à jour (v2) : travaux sur le toit de la boutique")
+    scene["impasse_version"] = SCRIPT_VERSION
+
 
 c_bat = ensure_collection("Batiments", work)
+if any(o.get("repere") for o in scene.objects):
+    migrate_markers()
+marked = read_markers()
+if marked is None:
+    for b in BUILDINGS:
+        b["openings"] += b.pop("openings_extra", [])
+        rng = random.Random(b["name"])
+        {"vieux": gen_vieux, "1900": gen_1900, "1950": gen_1950}[b["style"]](b, rng)
+        b["openings"].sort(key=opening_key)
+        create_markers(b, ensure_collection(b["name"], c_bat))
+        b["coll"] = b["name"]
+    BUILDINGS.sort(key=lambda b: b["name"])
+    scene["impasse_version"] = SCRIPT_VERSION
+    print(f"[build_impasse] repères créés pour {len(BUILDINGS)} bâtiments")
+else:
+    BUILDINGS[:] = marked
+    print(f"[build_impasse] {len(BUILDINGS)} bâtiments relus dans les repères")
+B = {b["name"]: b for b in BUILDINGS}
+check_layout()
+if os.environ.get("IMPASSE_DUMP"):
+    with open(os.environ["IMPASSE_DUMP"], "w") as f:
+        json.dump([{k: v for k, v in b.items() if k != "coll"} for b in BUILDINGS], f, indent=1, sort_keys=True, default=str)
+
+c_hors = bpy.data.collections.get("Hors champ (pas exporté)") or bpy.data.collections.new("Hors champ (pas exporté)")
+if c_hors.name not in scene.collection.children:
+    scene.collection.children.link(c_hors)
 for b in BUILDINGS:
-    coll = ensure_collection(b["name"], c_bat)
-    build_body(b, coll)
+    # Hors champ : la géométrie va dans une collection à part, non exportée (les repères restent dans Batiments)
+    coll = ensure_collection(b["name"] + " (hors champ)", c_hors) if b.get("hors_champ") else bpy.data.collections[b["coll"]]
+    plan_relief(b)
+    wall = build_body(b, coll)
+    apply_relief(b, wall)
     build_details(b, coll)
     if b["roof"][0] == "gable":
         build_gable_roof(b, coll)
     elif b["roof"][0] == "shed":
         build_shed_roof(b, coll)
+    for o in coll.objects:          # un clic dans la vue 3D attrape les repères, pas ce qui est regénéré
+        if o.get("repere") is None:
+            o.hide_select = True
 
-# Toit-terrasse de la tour : acrotère, édicule d'ascenseur, ventilations
+# Toit-terrasse de la tour : acrotère, édicule d'ascenseur, ventilations (positions relatives à son emprise)
 tour = B["Tour_Droite"]
-part = Part("Tour_Droite_Toit", ensure_collection("Tour_Droite", c_bat))
+part = Part("Tour_Droite_Toit", bpy.data.collections[tour["coll"]])
 e = tour["eave"]
-for mn, mx in (((-17.82, -24.48, e), (-7.02, -24.28, e + 0.6)), ((-17.82, -13.88, e), (-7.02, -13.68, e + 0.6)),
-               ((-17.82, -24.28, e), (-17.62, -13.88, e + 0.6)), ((-7.22, -24.28, e), (-7.02, -13.88, e + 0.6))):
+tx0, tx1, ty0, ty1 = tour["x0"], tour["x1"], tour["y0"], tour["y1"]
+for mn, mx in (((tx0, ty0, e), (tx1, ty0 + 0.2, e + 0.6)), ((tx0, ty1 - 0.2, e), (tx1, ty1, e + 0.6)),
+               ((tx0, ty0 + 0.2, e), (tx0 + 0.2, ty1 - 0.2, e + 0.6)), ((tx1 - 0.2, ty0 + 0.2, e), (tx1, ty1 - 0.2, e + 0.6))):
     part.box(mn, mx, "Beton_1950", bottom=False)
-part.box((-17.9, -24.56, e + 0.6), (-6.94, -13.6, e + 0.66), "Encadrement")
-part.box((-17.62, -24.28, e + 0.6), (-7.22, -13.88, e + 0.61), "Encadrement")  # recouvre la couvertine intérieure
-part.box((-15.2, -22.2, e), (-11.6, -18.4, e + 2.6), "Beton_1950")
-part.box((-15.3, -22.3, e + 2.6), (-11.5, -18.3, e + 2.7), "Encadrement")
-part.box((-12.9, -18.42, e), (-12.1, -18.38, e + 2.1), "Porte_Metal")
-for cx, cy in ((-9.0, -16.0), (-16.5, -15.2), (-9.4, -22.6)):
+part.box((tx0 - 0.08, ty0 - 0.08, e + 0.6), (tx1 + 0.08, ty1 + 0.08, e + 0.66), "Encadrement")
+part.box((tx0 + 0.2, ty0 + 0.2, e + 0.6), (tx1 - 0.2, ty1 - 0.2, e + 0.61), "Encadrement")  # recouvre la couvertine intérieure
+ex0, ey0 = frac(tour, 0.2426, 0.2111)
+ex1, ey1 = frac(tour, 0.5759, 0.5630)
+part.box((ex0, ey0, e), (ex1, ey1, e + 2.6), "Beton_1950")
+part.box((ex0 - 0.1, ey0 - 0.1, e + 2.6), (ex1 + 0.1, ey1 + 0.1, e + 2.7), "Encadrement")
+part.box((ex1 - 1.3, ey1 - 0.02, e), (ex1 - 0.5, ey1 + 0.02, e + 2.1), "Porte_Metal")
+for fx, fy in ((0.8315, 0.7667), (0.1222, 0.8407), (0.7944, 0.1759)):
+    cx, cy = frac(tour, fx, fy)
     part.cyl((cx, cy, e), (cx, cy, e + 0.8), 0.1, "Zinc", segs=8)
     part.cyl((cx, cy, e + 0.8), (cx, cy, e + 0.95), 0.18, "Zinc", segs=8, r1=0.04)
 part.finish()
@@ -1153,17 +1947,42 @@ def gas(b, side, u0, u1, z=0.4):
         u += 0.8
 
 
-for b in BUILDINGS:
-    roof = b["roof"]
-    if roof[0] == "gable":
-        for side in ("-x", "+x"):
-            if side in b["main"] or b["style"] == "1900":
-                L = side_len(b, side)
-                downpipe(b, side, 0.3, b["eave"], "Zinc" if b["style"] == "1900" else "PVC")
-                if L > 9 and b["style"] == "1900":
-                    downpipe(b, side, L - 0.3, b["eave"])
-    elif roof[0] == "shed" and roof[1] in b["main"] and not b.get("cote_terrain"):
-        downpipe(b, roof[1], side_len(b, roof[1]) - 0.3, b["eave"], "Zinc" if b["style"] == "1900" else "PVC")
+def rain_pipe(b, side, u, zg, out):
+    """Descente d'eau au bout d'une gouttière : naissance sous la gouttière, col de cygne qui revient au mur, tuyau
+    collé à la façade jusqu'au dauphin. Décalée vers l'intérieur si une ouverture est dessous."""
+    L = side_len(b, side)
+    ops = b["openings"] + [dict(side=s_, u0=a, u1=c, z0=z0, z1=z1) for bb, s_, a, c, z0, z1 in RESERVED if bb is b]
+    sgn = 1 if u < L / 2 else -1
+    for k in range(int(L / 0.15)):
+        uu = u + sgn * 0.15 * k
+        if 0.15 <= uu <= L - 0.15 and free(ops, side, uu - 0.09, uu + 0.09, 0.0, zg, 0.05):
+            break
+    else:
+        report(f"Descente d'eau de {b['name']} {side} : pas de place sous la gouttière, pas posée")
+        return
+    mat = "Zinc" if b["style"] != "vieux" else ("PVC" if random.Random(b["name"] + side).random() < 0.5 else "Zinc_Vieux")
+    g = sp(b, side, uu, zg - 0.06, out)
+    tu.cyl(g, g - Vector((0, 0, 0.12)), 0.045, mat, segs=8, r1=0.04)                          # naissance
+    tu.tube([g - Vector((0, 0, 0.12)), sp(b, side, uu, zg - 0.3, out * 0.55), sp(b, side, uu, zg - 0.48, 0.1),
+             sp(b, side, uu, zg - 0.62, 0.1)], 0.04, mat, segs=8)                             # col de cygne
+    downpipe(b, side, uu, zg - 0.27, mat)
+
+
+# Décors de façade posés plus loin, dans le champ de la caméra : leur place est retenue avant les descentes d'eau
+ENSEIGNE = (B["Bat_ButGauche"], "-x", -1.0)        # bâtiment, côté, y visé
+LAMPE_CHAMP = (B["Bat_ButDroite"], "+x", 0.55, 4.25)
+
+
+def enseigne_u(b, side, y_target):
+    org, t, n, L = side_frame(b, side)
+    return min(L - 0.3, max(0.3, (Vector((0, y_target, 0)) - org).dot(t)))
+
+
+_u = enseigne_u(*ENSEIGNE)
+RESERVED.append((ENSEIGNE[0], ENSEIGNE[1], _u - 0.2, _u + 0.2, 0.0, 99.0))
+RESERVED.append((LAMPE_CHAMP[0], LAMPE_CHAMP[1], LAMPE_CHAMP[2] - 0.5, LAMPE_CHAMP[2] + 0.3, 0.0, 99.0))
+for args in RAIN_PIPES:
+    rain_pipe(*args)
 downpipe(tour, "+x", 10.5, tour["eave"] + 0.3, "Zinc")
 chute_fonte(B["Maison_HautGauche"], "-y", 9.2, 5.0)
 chute_fonte(B["Bat_ButGauche"], "-y", 6.4, 4.6)
@@ -1179,66 +1998,170 @@ tu.finish()
 # --------------------------------------------------------------------------------------------------------------
 cab = Part("Cables", c_tu)
 R = 0.011
+ANCHORS = []   # (point, description) : chaque câble doit s'accrocher à quelque chose (vérifié en fin de script)
+
+
+def anchor(p, label):
+    ANCHORS.append((Vector(p), label))
+
+
+def iron_bracket(b, side, u, z, out=0.24):
+    """Équerre en fer scellée dans le mur (platine, bras, jambe de force), rouille qui coule dessous.
+    Renvoie les points où posent les câbles du faisceau, du mur vers le bout du bras."""
+    side_box(cab, b, side, u - 0.018, u + 0.018, z - 0.17, z + 0.02, 0.0, 0.02, "Fer")
+    side_box(cab, b, side, u - 0.012, u + 0.012, z - 0.012, z + 0.012, 0.0, out, "Fer")
+    cab.tube([sp(b, side, u, z - 0.15, 0.02), sp(b, side, u, z - 0.01, out * 0.7)], 0.008, "Fer", segs=4)
+    side_box(cab, b, side, u - 0.012, u + 0.012, z + 0.012, z + 0.05, out - 0.02, out, "Fer")      # butée en bout de bras
+    ln = 0.15 + 0.3 * random.Random(f"{b['name']}{side}{u:.2f}").random()
+    side_prism(cab, b, side, [(u - 0.014, z - 0.17), (u + 0.014, z - 0.17), (u + 0.005, z - 0.17 - ln), (u - 0.005, z - 0.17 - ln)],
+               0.0, 0.004, "Rouille")
+    anchor(sp(b, side, u, z - 0.08, 0.0), f"{b['name']} {side} équerre u={u:.2f} z={z:.2f}")
+    return [sp(b, side, u, z + 0.012 + R, out - 0.05 - 0.035 * k) for k in range(4)]
+
+
+def free_u(b, side, u, z, lo, hi):
+    """Abscisse libre près de u pour sceller une équerre (pas dans une ouverture)"""
+    ops = b["openings"] + b.get("reliefs", [])
+    for k in range(30):
+        for uu in (u + 0.1 * k, u - 0.1 * k):
+            if lo <= uu <= hi and free(ops, side, uu - 0.04, uu + 0.04, z - 0.2, z + 0.06, 0.04):
+                return uu
+    return None
+
+
+def gaine(points, r=0.016):
+    """Gaine noire annelée (câble qui plonge dans un boîtier)"""
+    cab.tube(points, r, "Gaine", segs=6)
+    for p, q in zip(points, points[1:]):
+        L = (q - p).length
+        for i in range(1, int(L / 0.05)):
+            c = p.lerp(q, i * 0.05 / L)
+            d = (q - p).normalized() * 0.008
+            cab.cyl(c - d, c + d, r * 1.25, "Gaine", segs=6)
+
+
+def coffret(b, side, u, z, w=0.36, h=0.5):
+    side_box(cab, b, side, u - w / 2, u + w / 2, z, z + h, 0.0, 0.16, "Coffret")
+    side_box(cab, b, side, u - w / 2 + 0.03, u + w / 2 - 0.03, z + 0.04, z + h - 0.04, 0.16, 0.17, "Coffret")
+    side_prism(cab, b, side, [(u - w / 2 + 0.05, z), (u + w / 2 - 0.08, z), (u + 0.02, z - 0.5), (u - 0.06, z - 0.5)], 0.0, 0.004, "Coulure")
+    anchor(sp(b, side, u, z + h / 2, 0.0), f"{b['name']} {side} boîtier u={u:.2f}")
 
 
 def facade_cables(b, side, z, u0, u1, rng, n=2, drop=None, coil=True):
-    clips = []
-    u = u0
-    while u < u1:
-        clips.append(u)
-        u += rng.uniform(0.45, 0.7)
-    clips.append(u1)
+    """Faisceau de câbles noirs et blancs posé sur des équerres en fer, qui pend en arc entre elles ; il part d'un
+    boîtier (ou de la descente drop = (u, z du boîtier)), finit dans un autre, bouts coupés qui pendouillent"""
+    if b.get("hors_champ"):
+        return
+    L = side_len(b, side)
+    u0, u1 = max(0.3, u0), min(L - 0.3, u1)
+    if u1 - u0 < 1.0:
+        report(f"Câbles de {b['name']} {side} : façade trop courte, pas posés")
+        return
+    us, u = [], u0
+    while u < u1 - 0.8:
+        uu = free_u(b, side, u, z, u0, u1)
+        if uu is not None and (not us or uu - us[-1] > 0.8):
+            us.append(uu)
+        u += rng.uniform(1.5, 2.4)
+    last = free_u(b, side, u1, z, us[-1] + 0.8 if us else u0, u1)
+    if last is not None:
+        us.append(last)
+    if len(us) < 2:
+        report(f"Câbles de {b['name']} {side} : pas de place pour les équerres")
+        return
+    rests = [iron_bracket(b, side, uu, z + rng.uniform(-0.04, 0.04)) for uu in us]
     for k in range(n):
-        zz, dd = z - 0.045 * k, 0.035 + 0.012 * k
         pts = []
-        for a, c in zip(clips, clips[1:]):
-            for i in range(4):
-                f = i / 4
-                pts.append(sp(b, side, a + (c - a) * f, zz - 0.007 * 4 * f * (1 - f) * (1 + k), dd))
-        pts.append(sp(b, side, clips[-1], zz, dd))
-        cab.tube(pts, R, "Fil", segs=4)
-    for c in clips:
-        side_box(cab, b, side, c - 0.012, c + 0.012, z - 0.045 * n, z + 0.03, 0.0, 0.06, "Metal")
-    if coil:  # boucle de surplus pendue au faisceau
-        uc = rng.uniform(u0 + 0.5, u1 - 0.5)
-        ring = [sp(b, side, uc + 0.16 * math.sin(2 * math.pi * i / 12), z - 0.2 + 0.18 * math.cos(2 * math.pi * i / 12), 0.07) for i in range(13)]
+        for ra, rb in zip(rests, rests[1:]):
+            span = (rb[k] - ra[k]).length
+            seg = catenary(ra[k], rb[k], span * rng.uniform(0.05, 0.11), n=10)
+            pts += seg if not pts else seg[1:]
+        cab.tube(pts, R, "Fil_Blanc" if k % 3 == 1 else "Fil", segs=4)
+    for r_ in rests:     # collier qui serre le faisceau sur l'équerre
+        c = sum(r_[:n], Vector()) / n
+        cab.box(c - Vector((0.03, 0.03, 0.025)), c + Vector((0.03, 0.03, 0.025)), "Gaine")
+    ops = b["openings"] + b.get("reliefs", [])
+    # Départ : gaine annelée qui descend d'une équerre (la plus proche de drop) dans un boîtier posé juste à côté ;
+    # pas de place pour le boîtier : la gaine plonge dans un trou du mur
+    ud, zb = drop if drop is not None else (us[0], max(0.9, z - 1.6))
+    k = min(range(len(us)), key=lambda i: abs(us[i] - ud))
+    spot = None
+    for off in sorted((0.0, 0.3, -0.3, 0.55, -0.55, 0.8, -0.8), key=lambda o: abs(us[k] + o - ud)):
+        uu = us[k] + off
+        if 0.25 <= uu <= L - 0.25 and free(ops, side, uu - 0.22, uu + 0.22, zb - 0.05, zb + 0.55, 0.03) \
+                and free(ops, side, min(us[k], uu) - 0.03, max(us[k], uu) + 0.03, zb + 0.5, z - 0.2, 0.02):
+            spot = uu
+            break
+    if spot is not None:
+        coffret(b, side, spot, zb)
+        gaine([rests[k][0], sp(b, side, us[k], z - 0.25, 0.08), sp(b, side, spot, zb + 0.62, 0.08), sp(b, side, spot, zb + 0.5, 0.08)])
+    else:
+        gaine([rests[k][0], sp(b, side, us[k], z - 0.25, 0.08), sp(b, side, us[k], z - 0.6, 0.03), sp(b, side, us[k], z - 0.65, -0.02)])
+        side_box(cab, b, side, us[k] - 0.035, us[k] + 0.035, z - 0.68, z - 0.6, 0.0, 0.004, "Trou")
+    # Arrivée : un câble plonge dans un petit boîtier gris (ou dans le mur), les autres s'arrêtent net
+    ue = us[-1]
+    if free(ops, side, ue - 0.15, ue + 0.15, z - 1.0, z - 0.6, 0.03):
+        coffret(b, side, ue, z - 0.95, w=0.24, h=0.3)
+        cab.tube([rests[-1][0], sp(b, side, ue + 0.08, z - 0.3, 0.12), sp(b, side, ue, z - 0.65, 0.09)], R, "Fil", segs=4)
+    else:
+        cab.tube([rests[-1][0], sp(b, side, ue + 0.06, z - 0.25, 0.1), sp(b, side, ue + 0.08, z - 0.42, -0.02)], R, "Fil", segs=4)
+    # Bouts de câble coupés qui pendent d'une équerre, avec le cuivre à nu
+    for r_ in rng.sample(rests, k=min(len(rests), rng.randint(1, 2))):
+        p0 = r_[-1]
+        ln = rng.uniform(0.25, 0.55)
+        p1 = p0 + Vector((rng.uniform(-0.05, 0.05), rng.uniform(-0.05, 0.05), -ln))
+        cab.tube([p0, p0.lerp(p1, 0.5) + Vector((0.03, 0.02, 0)), p1], R * 0.9, "Fil", segs=4)
+        cab.cyl(p1, p1 - Vector((0, 0, 0.025)), R * 0.6, "Cuivre", segs=4)
+    if coil:   # boucle de surplus pendue sous une équerre
+        c = rng.choice(rests)[1] - Vector((0, 0, 0.17))
+        _, t_, n_, _ = side_frame(b, side)
+        ring = [c + t_ * 0.15 * math.sin(2 * math.pi * i / 12) + Vector((0, 0, 0.16 * math.cos(2 * math.pi * i / 12))) for i in range(13)]
         cab.tube(ring, R * 1.2, "Fil", segs=4)
-    if drop is not None:  # descente vers un coffret
-        ud, zb = drop
-        cab.tube([sp(b, side, ud, z, 0.04), sp(b, side, ud, zb + 0.5, 0.04)], R, "Fil", segs=4)
-        side_box(cab, b, side, ud - 0.18, ud + 0.18, zb, zb + 0.5, 0.0, 0.16, "Coffret")
+
+
+def crossing(bA, sA, uA, zA, bB, sB, uB, zB, sag, baskets=False):
+    """Fil nu qui traverse la rue d'une équerre à l'autre (option : paire de baskets pendue par les lacets)"""
+    for b, side, u, z in ((bA, sA, uA, zA), (bB, sB, uB, zB)):
+        if not (0.2 <= u <= side_len(b, side) - 0.2) or z > b["eave"] - 0.15:
+            report(f"Fil en travers : accroche hors de la façade {b['name']} {side} (u={u:.2f}, z={z:.2f})")
+    pa, pb = iron_bracket(bA, sA, uA, zA, out=0.3)[0], iron_bracket(bB, sB, uB, zB, out=0.3)[0]
+    pts = catenary(pa, pb, sag, n=24)
+    cab.tube(pts, 0.009, "Fil", segs=4)
+    if baskets:
+        hook = pts[10]
+        for k, dy in enumerate((-0.07, 0.07)):
+            top = hook + Vector((0, dy, -0.005))
+            foot = hook + Vector((0.02 * k, dy * 1.6, -0.32 - 0.07 * k))
+            cab.tube([hook, hook.lerp(foot, 0.5) + Vector((0, 0, 0.02)), foot], 0.004, "Basket_Blanc", segs=3)
+            c = foot - Vector((0, 0, 0.13))
+            cab.box(c - Vector((0.045, 0.05, 0.13)), c + Vector((0.045, 0.05, 0.13)), "Basket_Blanc")        # tige
+            cab.box(c - Vector((0.05, 0.055, 0.15)), c + Vector((0.05, 0.055, -0.11)), "Semelle")            # semelle (en bas)
+            cab.box(c + Vector((-0.047, -0.052, -0.04)), c + Vector((0.047, 0.052, 0.02)), "Basket_Rouge")  # virgule
 
 
 rngc = random.Random("cables")
 facade_cables(B["Maison_HautGauche"], "-x", 3.05, 0.15, 11.4, rngc, drop=(3.5, 1.4))
 facade_cables(B["Maison_HautGauche"], "-y", 3.0, 0.15, 11.0, rngc, n=1)
-facade_cables(B["Bar_Droite"], "+x", 2.95, 0.1, 7.1, rngc, n=3, drop=(0.35, 1.3))
+facade_cables(B["Bar_Droite"], "+x", 2.95, 0.1, 6.2, rngc, n=3, drop=(0.35, 1.3))   # le bout est pris par la barre du fil
 facade_cables(B["Tour_Droite"], "+x", 3.25, 0.1, 10.7, rngc, drop=(10.2, 1.2))
 facade_cables(B["Tour_Droite"], "-y", 3.25, 0.1, 10.7, rngc, n=1, coil=False)
 facade_cables(B["Boutique_ButDroite"], "+x", 3.1, 0.1, 4.25, rngc, n=2)
 facade_cables(B["Maison_BasGauche"], "-x", 2.98, 0.2, 11.4, rngc, drop=(10.5, 1.3))
 facade_cables(B["Maison_BasDroite"], "+x", 3.05, 0.2, 11.4, rngc, n=3)
 facade_cables(B["Immeuble_Gauche"], "-x", 3.15, 0.2, 11.4, rngc, n=1)
-for b in BUILDINGS:
-    if b["name"].startswith("Fond_"):
-        facade_cables(b, "+y", 3.0, 0.2, side_len(b, "+y") - 0.2, rngc, n=2)
+facade_cables(B["Bat_ButDroite"], "+x", 2.2, 0.2, 6.0, rngc, n=2, coil=False)
+facade_cables(B["Bat_ButGauche"], "-x", 2.2, 0.2, 6.0, rngc, n=2)
 
-# Fils nus en travers (téléphone, internet) : peu, fins, bien pendus
-for p0, p1, sag in (((8.45 + 0.04, -15.4, 5.2), (-7.02 - 0.04, -16.2, 6.4), 0.55),
-                    ((8.45 + 0.04, -21.2, 4.7), (-7.02 - 0.04, -20.6, 3.4), 0.4),
-                    ((9.61 + 0.04, 13.6, 5.3), (-9.86 - 0.04, 12.6, 5.0), 0.75)):
-    cab.tube(catenary(p0, p1, sag, n=18), 0.008, "Fil", segs=4)
+# Fils nus en travers de la rue (téléphone, internet), d'une équerre à l'autre, hors champ ; celui aux baskets, dans
+# le champ, est posé avec les cages (il part de l'échafaudage de la cage gauche)
+crossing(B["Maison_HautGauche"], "-x", 3.56, 5.2, B["Tour_Droite"], "+x", 8.28, 6.4, 0.55)
+crossing(B["Maison_HautGauche"], "-x", 9.36, 4.7, B["Tour_Droite"], "+x", 3.88, 3.4, 0.4)
 cab.finish()
 
 # --------------------------------------------------------------------------------------------------------------
 # Signalisation : enseigne BAR, plaques, panneaux fixés aux murs
 # --------------------------------------------------------------------------------------------------------------
 c_sig = ensure_collection("Signalisation", work)
-enseigne = Part("Enseigne_BAR", c_sig)
-ex, ey, ez = -7.66, -8.1, 2.75
-enseigne.box((ex, ey - 0.03, ez + 0.35), (ex + 0.25, ey + 0.03, ez + 0.42), "Metal")
-enseigne.box((ex + 0.2, ey - 0.06, ez - 0.35), (ex + 1.05, ey + 0.06, ez + 0.7), "Panneau_Blanc")
-enseigne.finish()
 
 
 def text_mesh(body, size, loc, rot, coll, mat, name):
@@ -1263,8 +2186,47 @@ def text_mesh(body, size, loc, rot, coll, mat, name):
     return obj
 
 
-for sgn, name in ((-1, "Lettres_BAR_A"), (1, "Lettres_BAR_B")):
-    text_mesh("BAR", 0.62, (ex + 0.625, ey + sgn * 0.075, ez + 0.17), (math.radians(90), 0, 0 if sgn < 0 else math.pi), c_sig, "Panneau_Bleu", name)
+def enseigne_bar(b, side, y_target):
+    """Enseigne lumineuse BAR en drapeau, sur une console en fer scellée dans le mur, flèche vers le bar d'en face.
+    Posée de l'autre côté de la rue, au-dessus de la cage : c'est là que la caméra la voit de face."""
+    ens = Part("Enseigne_BAR", c_sig)
+    org, t, n, L = side_frame(b, side)
+    u = enseigne_u(b, side, y_target)
+    za = min(b["eave"] - 0.6, 4.55)
+    # Console : platine, bras carré, jambe de force, deux tiges de suspension
+    side_box(ens, b, side, u - 0.07, u + 0.07, za - 0.62, za + 0.1, 0.0, 0.02, "Fer")
+    for dz in (-0.55, 0.03):
+        ens.cyl(sp(b, side, u, za + dz, 0.02), sp(b, side, u, za + dz, 0.04), 0.018, "Fer", segs=6)
+    side_box(ens, b, side, u - 0.018, u + 0.018, za - 0.018, za + 0.018, 0.02, 1.78, "Fer")
+    ens.tube([sp(b, side, u, za - 0.55, 0.02), sp(b, side, u, za - 0.02, 0.95)], 0.012, "Fer", segs=6)
+    ens.cyl(sp(b, side, u, za, 1.78), sp(b, side, u, za, 1.82), 0.03, "Fer", segs=6)          # bouton au bout du bras
+    d0, d1, z1, z0, th = 0.6, 1.7, za - 0.14, za - 0.94, 0.09
+    for d in (d0 + 0.12, d1 - 0.12):
+        ens.cyl(sp(b, side, u, za - 0.018, d), sp(b, side, u, z1, d), 0.008, "Fer", segs=4)
+    # Caisson : cadre sombre biseauté, faces blanches bordées de rouge
+    a, c = sp(b, side, u, z0, d0), sp(b, side, u, z1, d1)
+    lo, hi = Vector(map(min, a, c)), Vector(map(max, a, c))
+    ens.box(lo - Vector((0, th, 0)), hi + Vector((0, th, 0)), "Caisson_Enseigne", bevel=0.025)
+    for sg in (-1, 1):
+        y = lo.y + sg * th
+        ens.box((lo.x + 0.04, y - 0.004 if sg < 0 else y, lo.z + 0.04), (hi.x - 0.04, y if sg < 0 else y + 0.004, hi.z - 0.04), "Panneau_Rouge")
+        ens.box((lo.x + 0.08, y - 0.008 if sg < 0 else y, lo.z + 0.08), (hi.x - 0.08, y if sg < 0 else y + 0.008, hi.z - 0.08), "Panneau_Blanc")
+        # Flèche vers le bar (côté -X, de l'autre côté de la rue)
+        yy = y + sg * 0.009
+        ax, az = lo.x + 0.2, (lo.z + hi.z) / 2 - 0.2
+        pts = [(ax - 0.1, az), (ax + 0.02, az + 0.09), (ax + 0.02, az + 0.035), (ax + 0.16, az + 0.035),
+               (ax + 0.16, az - 0.035), (ax + 0.02, az - 0.035), (ax + 0.02, az - 0.09)]
+        ens.prism([Vector((px, yy, pz)) for px, pz in pts], (0, sg * 0.006, 0), "Panneau_Rouge")
+        text_mesh("BAR", 0.33, ((lo.x + hi.x) / 2 + 0.13, y + sg * 0.022, (lo.z + hi.z) / 2 + 0.05),
+                  (math.radians(90), 0, math.pi if sg > 0 else 0.0), c_sig, "Panneau_Bleu", f"Lettres_BAR_{'B' if sg > 0 else 'A'}")
+    # Câble d'alimentation : sort du caisson, longe le bras et rentre dans le mur
+    ens.tube([sp(b, side, u, z1, d0 + 0.05), sp(b, side, u, za - 0.06, d0 - 0.1), sp(b, side, u, za - 0.06, 0.15),
+              sp(b, side, u - 0.05, za - 0.3, 0.02)], 0.008, "Fil", segs=4)
+    anchor(sp(b, side, u - 0.05, za - 0.3, 0.0), f"{b['name']} {side} enseigne")
+    ens.finish()
+
+
+enseigne_bar(*ENSEIGNE)
 
 pan = Part("Panneaux", c_sig)
 
@@ -1310,7 +2272,12 @@ def place(b, side, u, z0, z1, w):
 eq = Part("Antennes_Clims", c_tu)
 
 
-def antenna(x, y, z0, h=2.0, lean=(0.08, 0.05)):
+def antenna(b, fx, fy, z0=None, h=2.0, lean=(0.08, 0.05)):
+    """Antenne râteau posée sur le toit de b (fx, fy : place dans l'emprise) ; son câble descend sur les tuiles jusqu'à
+    l'égout puis le long de la façade, jusqu'à un petit boîtier"""
+    x, y = frac(b, fx, fy)
+    if z0 is None:
+        z0 = roof_z(b, x, y) - 0.05
     top = Vector((x + lean[0], y + lean[1], z0 + h))
     eq.cyl((x, y, z0), top, 0.022, "Antenne", segs=6)
     for k, dz in enumerate((-0.12, -0.5)):
@@ -1320,7 +2287,21 @@ def antenna(x, y, z0, h=2.0, lean=(0.08, 0.05)):
         for i in range(6):
             xx = c.x - L / 2 + L * i / 5
             eq.cyl((xx, c.y - 0.22 + 0.025 * i, c.z - 0.02 * i), (xx, c.y + 0.22 - 0.025 * i, c.z - 0.02 * i), 0.007, "Antenne", segs=4)
-    eq.tube([top - (top - Vector((x, y, z0))) * 0.2, Vector((x + 0.6, y + 0.3, z0 - 0.4)), Vector((x + 1.2, y + 0.5, z0 - 1.2))], 0.008, "Fil", segs=4)
+    if b["roof"][0] != "gable":
+        return
+    # Câble : du mât, posé sur les tuiles vers l'égout le plus proche, par-dessus la génoise, puis plaqué au mur
+    sgn = -1 if x < (b["x0"] + b["x1"]) / 2 else 1
+    xw = b["x0"] if sgn < 0 else b["x1"]
+    pts = [top - (top - Vector((x, y, z0))) * 0.25]
+    n = 6
+    for i in range(1, n + 1):
+        xx = x + (xw + sgn * 0.3 - x) * i / n
+        pts.append(Vector((xx, y + 0.3 * i / n, roof_z(b, xx, y) + 0.03)))
+    side = "-x" if sgn < 0 else "+x"
+    u = (y + 0.3 - b["y0"]) if side == "+x" else (b["y1"] - y - 0.3)
+    pts += [sp(b, side, u, b["eave"] - 0.15, 0.1), sp(b, side, u, b["eave"] - 0.6, 0.03), sp(b, side, u, b["eave"] - 1.3, 0.03)]
+    eq.tube(pts, 0.008, "Fil", segs=4)
+    side_box(eq, b, side, u - 0.08, u + 0.08, b["eave"] - 1.5, b["eave"] - 1.3, 0.0, 0.07, "Coffret")
 
 
 def clim(b, side, u, z):
@@ -1334,82 +2315,114 @@ def clim(b, side, u, z):
     eq.tube([sp(b, side, u + 0.42, z + 0.1, 0.2), sp(b, side, u + 0.6, z - 0.1, 0.05), sp(b, side, u + 0.6, z - 1.2, 0.05)], 0.012, "PVC", segs=4)
 
 
-antenna(15.385, 9.5, 7.2)
-antenna(-15.45, 13.2, 7.05, lean=(-0.15, 0.1))
-antenna(14.04, -15.5, 7.05, lean=(0.2, -0.05))
-antenna(22.19, -9.0, 12.4, h=2.4)
-antenna(-13.4, -20.6, e + 2.7, h=2.6)
-c = Vector((-8.2, -14.6, e + 0.9))
+antenna(B["Maison_BasGauche"], 0.47, 0.41)
+antenna(B["Maison_BasDroite"], 0.5, 0.683, lean=(-0.15, 0.1))
+antenna(B["Immeuble_Gauche"], 0.5, 0.384, h=2.4)
+antenna(B["Maison_HautGauche"], 0.47, 0.683, lean=(0.2, -0.05))
+antenna(tour, 0.409, 0.359, z0=e + 2.7, h=2.6)
+c = Vector((*frac(tour, 0.8907, 0.9148), e + 0.9))
 f = Vector((0.6, 1, 0.5)).normalized()
 eq.cyl(c, c + f * 0.18, 0.4, "Parabole", segs=14, r1=0.06)
-eq.cyl(c, Vector((-8.2, -14.6, e)), 0.03, "Metal", segs=6)
+eq.cyl(c, Vector((c.x, c.y, e)), 0.03, "Metal", segs=6)
+def antenna_chimney(b, h=1.0):
+    """Antenne râteau sanglée à la cheminée (côté rue), câble qui descend la cheminée, le pan, puis la façade"""
+    if not b.get("chimney") or b["name"] not in CHIMNEY_TOP:
+        return
+    cx, cy = b["chimney"]
+    top = CHIMNEY_TOP[b["name"]]
+    sx = 1.0 if cx < 0 else -1.0                      # côté rue (vers le centre)
+    mx = cx + sx * 0.335
+    z0 = top - 0.85
+    antenna(b, (mx - b["x0"]) / (b["x1"] - b["x0"]), (cy - b["y0"]) / (b["y1"] - b["y0"]), z0=z0, h=0.85 + h, lean=(0.03, 0.02))
+    for zz in (top - 0.65, top - 0.25):              # feuillards autour du conduit
+        eq.box((cx - 0.32, cy - 0.4, zz), (cx + 0.32, cy + 0.4, zz + 0.025), "Collier")
+    low = b["roof"][1] if b["roof"][0] == "shed" else ("+x" if sx > 0 else "-x")
+    org, t, n, L = side_frame(b, low)
+    u = min(L - 0.2, max(0.2, (Vector((cx, cy, 0)) - org).dot(t) + 0.2))
+    zb = roof_z(b, mx + sx * 0.05, cy)
+    pts = [Vector((mx + sx * 0.03, cy + 0.03, z0 + 0.3)), Vector((mx + sx * 0.03, cy + 0.03, zb + 0.02))]
+    wall = sp(b, low, u, 0.0, 0.0)
+    for i in range(1, 6):
+        q = Vector((mx, cy + 0.03, 0)).lerp(Vector((wall.x, wall.y, 0)), i / 6)
+        pts.append(Vector((q.x, q.y, roof_z(b, q.x, q.y) + 0.03)))
+    zt = max([o["z1"] for o in b["openings"] if o["side"] == low and o["u0"] - 0.2 < u < o["u1"] + 0.2], default=0.0)
+    zbox = max(zt + 0.15, b["eave"] - 1.2)
+    pts += [sp(b, low, u, b["eave"] + 0.05, 0.42), sp(b, low, u, b["eave"] - 0.2, 0.05), sp(b, low, u, zbox + 0.2, 0.03)]
+    eq.tube(pts, 0.008, "Fil", segs=4)
+    side_box(eq, b, low, u - 0.08, u + 0.08, zbox, zbox + 0.2, 0.0, 0.07, "Coffret")
+    anchor(sp(b, low, u, zbox + 0.1, 0.0), f"{b['name']} câble d'antenne")
+
+
+def parabole(b, x, y, f=(0.35, 0.55, 0.76)):
+    """Parabole sur un petit trépied posé sur les tuiles, bras de tête et câble qui file vers l'égout"""
+    z = roof_z(b, x, y) - 0.04
+    c = Vector((x, y, z + 0.5))
+    f = Vector(f).normalized()
+    for k in range(3):                                # trépied
+        a = 2 * math.pi * k / 3
+        eq.cyl(Vector((x + 0.22 * math.cos(a), y + 0.22 * math.sin(a), z)), c - Vector((0, 0, 0.05)), 0.012, "Metal", segs=4)
+    eq.cyl(c - Vector((0, 0, 0.1)), c, 0.02, "Metal", segs=6)
+    eq.cyl(c, c + f * 0.16, 0.36, "Parabole", segs=14, r1=0.05)
+    arm = f.cross(Vector((0, 0, 1))).normalized()
+    eq.tube([c + f * 0.02 - Vector((0, 0, 0.18)), c + f * 0.42], 0.01, "Metal", segs=4)
+    eq.box(c + f * 0.42 - Vector((0.03, 0.03, 0.03)), c + f * 0.42 + Vector((0.03, 0.03, 0.03)), "Coffret")
+    eq.tube([c - Vector((0, 0, 0.1)), Vector((x + 0.25, y + 0.1, roof_z(b, x + 0.25, y + 0.1) + 0.03)),
+             Vector((x + 0.6, y + 0.15, roof_z(b, x + 0.6, y + 0.15) + 0.03))], 0.007, "Fil", segs=4)
+
+
+antenna_chimney(B["Boutique_ButDroite"])
+parabole(B["Boutique_ButDroite"], -9.35, -3.45)
 clim(B["Tour_Droite"], "+x", 2.3, 9.98)
 clim(B["Immeuble_Gauche"], "-x", 8.65, 7.0)
 eq.finish()
 
 # --------------------------------------------------------------------------------------------------------------
-# Sol : vieille rue de charrettes : dalles de béton, rigole centrale en pavés, rapiécée au vieux goudron
+# Sol : goudron usé et rafistolé sur toute la largeur (photos ruelle_ocre_cables, ruelle_baskets), bordures en
+# calcaire le long des murs, un peu plus basses que la chaussée (caniveau). Pas de rigole.
 # --------------------------------------------------------------------------------------------------------------
 c_sol = ensure_collection("Sol", work)
 FX, FY = 7.65, 5.07          # demi-dimensions du sol de la référence (terrain)
 X_MIN, X_MAX, Y_MIN, Y_MAX = -48.37, 48.37, -46.37, 23.37
-RW, RD = 0.32, 0.05          # demi-largeur et profondeur de la rigole
-RY = -32.0                   # axe de la rigole de la rue transversale
+RY = -32.0                   # axe de la rue transversale
+CANIVEAUX = [  # (x0, x1, y0, y1, côté de la chaussée) : dalles calcaires entre la chaussée et les murs de la rue en impasse
+    (8.75, 9.75, 6.07, Y_MAX, "-x"), (-9.95, -8.95, 6.07, Y_MAX, "+x"),
+    (6.8, 8.6, -23.37, -6.07, "-x"), (-7.75, -6.15, -23.37, -6.07, "+x")]
 
+
+def in_caniveau(x, y):
+    return any(x0 <= x <= x1 and y0 <= y <= y1 for x0, x1, y0, y1, _ in CANIVEAUX)
+
+
+# Chaussée : le terrain est usé jusqu'au gris clair (on y passe sans arrêt), la rue est plus sombre
 sol = Part("Rue", c_sol)
-xs = [X_MIN, -FX, -RW, RW, FX, X_MAX]
-ys = [Y_MIN, RY - RW, RY + RW, -FY, FY, Y_MAX]
+xs = sorted({X_MIN, -FX, FX, X_MAX} | {c[0] for c in CANIVEAUX} | {c[1] for c in CANIVEAUX})
+ys = sorted({Y_MIN, -FY, FY, Y_MAX} | {c[2] for c in CANIVEAUX} | {c[3] for c in CANIVEAUX})
 grid = [[sol.v((x, y, 0.0), shared=True) for y in ys] for x in xs]
-for i in range(5):
-    for j in range(5):
-        if j == 1 or (i == 2 and j >= 2):
-            continue   # rigoles
-        mat = "Beton_Terrain" if i in (1, 3) and j == 3 else "Beton_Rue"
+for i in range(len(xs) - 1):
+    for j in range(len(ys) - 1):
+        cx, cy = (xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2
+        if in_caniveau(cx, cy):
+            continue
+        mat = "Goudron_Terrain" if abs(cx) < FX and abs(cy) < FY else "Goudron_Use"
         sol.face([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], mat)
-# Rigoles en V
-for (x0, x1), (y0, y1), along_y in (((-RW, RW), (RY + RW, Y_MAX), True), ((X_MIN, X_MAX), (RY - RW, RY + RW), False)):
-    if along_y:
-        a, b_ = [sol.v((x0, y, 0.0), shared=True) for y in (y0, y1)], [sol.v((x1, y, 0.0), shared=True) for y in (y0, y1)]
-        m = [sol.v((0.0, y, -RD), shared=True) for y in (y0, y1)]
-    else:
-        a, b_ = [sol.v((x, y0, 0.0), shared=True) for x in (x0, x1)], [sol.v((x, y1, 0.0), shared=True) for x in (x0, x1)]
-        m = [sol.v((x, RY, -RD), shared=True) for x in (x0, x1)]
-    sol.face([a[0], a[1], m[1], m[0]], "Joint")
-    sol.face([m[0], m[1], b_[1], b_[0]], "Joint")
-sol.face([sol.v((-RW, RY + RW, 0.0), shared=True), sol.v((0.0, RY + RW, -RD), shared=True), sol.v((RW, RY + RW, 0.0), shared=True)], "Joint")
 sol.finish()
 
-# Pavés de la rigole : deux rangs, posés sur les pentes du V
-pav = Part("Rigole_Paves", c_sol)
-rngp = random.Random("paves")
+# Caniveaux : une rangée de bordures côté chaussée, des dalles jusqu'au mur, joints sombres
+can = Part("Caniveaux", c_sol)
+rngk = random.Random("caniveaux")
+for x0, x1, y0, y1, street in CANIVEAUX:
+    can.box((x0, y0, -0.06), (x1, y1, -0.035), "Joint", bottom=False)
+    cols = [(x0, x0 + 0.34), (x0 + 0.34, x1)] if street == "-x" else [(x1 - 0.34, x1), (x0, x1 - 0.34)]
+    for k, (a, c) in enumerate(cols):
+        y = y0
+        while y < y1 - 0.05:
+            yb = min(y + (rngk.uniform(0.45, 0.8) if k == 0 else rngk.uniform(0.55, 1.0)), y1)
+            mat = rngk.choice(("Calcaire", "Calcaire", "Calcaire_Use", "Calcaire_Sombre"))
+            can.box((a + 0.012, y + 0.012, -0.05), (c - 0.012, yb - 0.012, rngk.uniform(-0.022, -0.006)), mat, bottom=False)
+            y = yb
+can.finish()
 
-
-def paves_line(start, end, side_dir):
-    """Rang de pavés de start à end (le long de la rigole), côté side_dir (vecteur unitaire vers le bord)"""
-    start, end = Vector(start), Vector(end)
-    L = (end - start).length
-    t = (end - start).normalized()
-    s = 0.0
-    while s < L - 0.1:
-        l = rngp.uniform(0.17, 0.25)
-        if s + l > L:
-            break
-        mat = rngp.choice(("Pave", "Pave", "Pave_Clair", "Pave_Sombre"))
-        lift = rngp.uniform(0.008, 0.02)
-        pts = []
-        for ds, dw in ((0.008, 0.015), (l - 0.008, 0.015), (l - 0.008, RW - 0.015), (0.008, RW - 0.015)):
-            p = start + t * (s + ds) + side_dir * dw
-            pts.append(Vector((p.x, p.y, -RD * (1 - dw / RW) + lift)))
-        pav.prism(pts, (0, 0, -0.04), mat)
-        s += l + rngp.uniform(0.012, 0.025)
-
-
-for sd in (Vector((1, 0, 0)), Vector((-1, 0, 0))):
-    paves_line((0, Y_MAX, 0), (0, RY + RW, 0), sd)
-for sd in (Vector((0, 1, 0)), Vector((0, -1, 0))):
-    paves_line((X_MIN, RY, 0), (X_MAX, RY, 0), sd)
-pav.finish()
-
+# Trottoirs surélevés : seulement le long de la rue transversale (plus large)
 walk = Part("Trottoirs", c_sol)
 H = 0.15
 SIDEWALKS = []
@@ -1434,10 +2447,6 @@ def ground_z(x, y):
     return H if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, x1, y0, y1 in SIDEWALKS) else 0.0
 
 
-sidewalk(8.75, 9.75, 6.07, Y_MAX, ["-x"])            # rue côté caméra (étroite, comme rue d'Alméras)
-sidewalk(-9.95, -8.95, 6.07, Y_MAX, ["+x"])
-sidewalk(6.8, 8.6, -23.37, -6.07, ["-x"])            # rue du haut : cour et échafaudage
-sidewalk(-7.75, -6.15, -23.37, -6.07, ["+x"])        # rue du haut : bar et tour
 sidewalk(X_MIN, -6.15, -25.6, -23.37, ["-y"])        # rue transversale
 sidewalk(6.8, X_MAX, -25.6, -23.37, ["-y"])
 sidewalk(X_MIN, X_MAX, Y_MIN, -38.37, ["+y"])
@@ -1445,7 +2454,7 @@ walk.finish()
 
 
 def street_span(y):
-    """Bords de la chaussée (hors trottoirs) de la rue en impasse à l'ordonnée y"""
+    """Bords de la chaussée (hors caniveaux) de la rue en impasse à l'ordonnée y"""
     if y < -6.07:
         return -6.15, 6.8
     if y > 6.07:
@@ -1453,28 +2462,69 @@ def street_span(y):
     return -FX, FX
 
 
-# Joints des dalles, fissures, taches, rustines de vieux goudron, plaques d'égout
-marks = Part("Joints_Fissures_Goudron", c_sol)
-rngs = random.Random("sol")
-y = -24.6
-while y < Y_MAX - 0.5:
-    if abs(y) > FY + 0.3 or abs(y) < FY - 0.3:
+def on_street(x, y, margin):
+    if y > -25.6 + margin:
         x0, x1 = street_span(y)
-        for a, c in ((x0, -RW), (RW, x1)):
-            marks.box((a, y - 0.012, 0.0), (c, y + 0.012, 0.002), "Joint", bottom=False)
-    y += rngs.uniform(3.6, 4.4)
-x = X_MIN + 2.0
-while x < X_MAX - 1.0:
-    for a, c in ((-38.37, RY - RW), (RY + RW, -25.6)):
-        marks.box((x - 0.012, a, 0.0), (x + 0.012, c, 0.002), "Joint", bottom=False)
-    x += rngs.uniform(3.6, 4.4)
-for x in (-3.4, 3.4):  # joints longitudinaux de la rue en impasse
-    marks.box((x - 0.012, -25.6, 0.0), (x + 0.012, Y_MAX, 0.002), "Joint", bottom=False)
+        return x0 + margin < x < x1 - margin
+    return -38.37 + margin < y < -25.6 - margin
+
+
+# Rapiéçages : rectangles aux bords nets, des plus anciens (gris délavé) aux plus récents (noirs), qui se chevauchent ;
+# tranchées rebouchées en travers et en long. Sur le terrain : peu de rapiéçages, peu contrastés (lisibilité du jeu)
+marks = Part("Goudron_Rapiecages", c_sol)
+rngs = random.Random("sol")
+AGES = ("Goudron_Gris", "Goudron_Vieux", "Goudron")
+patches = []   # (x0, x1, y0, y1, âge)
+
+
+def scatter(xa, xb, ya, yb, n, wmin, wmax, lmin, lmax, ages=(0, 0, 1, 1, 2)):
+    for _ in range(n):
+        w, l = rngs.uniform(wmin, wmax), rngs.uniform(lmin, lmax)
+        if xb - xa <= w or yb - ya <= l:
+            continue
+        x, y = rngs.uniform(xa, xb - w), rngs.uniform(ya, yb - l)
+        age = rngs.choice(ages)
+        patches.append((x, x + w, y, y + l, age))
+        if rngs.random() < 0.3:   # en L : un deuxième rectangle collé au premier
+            w2, l2 = rngs.uniform(0.5, w), rngs.uniform(0.6, 1.6)
+            y2 = y + l if rngs.random() < 0.5 else y - l2
+            if ya < y2 and y2 + l2 < yb:
+                patches.append((x, x + w2, y2, y2 + l2, age))
+
+
+scatter(-6.15, 6.8, -25.6, -6.07, 10, 0.8, 3.0, 0.8, 4.0)          # rue du haut
+scatter(-8.95, 8.75, 6.07, Y_MAX, 9, 0.8, 3.0, 0.8, 4.0)           # rue côté caméra
+scatter(X_MIN + 1, X_MAX - 1, -38.37, -25.6, 22, 1.0, 5.0, 0.8, 4.0)
+scatter(-FX + 0.4, FX - 0.4, -FY + 0.4, FY - 0.4, 4, 1.0, 2.6, 0.8, 2.0, ages=(0,))   # terrain
+patches += [(-6.15, 6.8, -16.6, -15.95, 2), (-8.95, 8.75, 12.0, 12.55, 1),              # tranchées en travers
+            (2.0, 2.7, 6.07, Y_MAX, 2), (-3.2, -2.6, -25.6, -6.07, 0),                   # tranchées en long
+            (X_MIN, -6.4, -30.9, -30.3, 1), (8.0, X_MAX, -36.6, -36.0, 2),
+            (-0.75, 0.75, -0.75, 0.75, 1)]                                               # autour du trou du palet
+patches.sort(key=lambda p: p[4])
+for k, (x0, x1, y0, y1, age) in enumerate(patches):
+    # Face plate seule : des côtés verticaux de quelques millimètres donnaient des pointillés à l'encrage
+    z = 0.003 + 0.00022 * k
+    marks.face([marks.v((x0, y0, z)), marks.v((x1, y0, z)), marks.v((x1, y1, z)), marks.v((x0, y1, z))], AGES[age])
+Z_TOP = 0.003 + 0.00022 * len(patches) + 0.003     # au-dessus de tous les rapiéçages
+
+
+def crack_path(p, direction, length, rng, w=0.012):
+    """Fissure qui suit une direction en zigzaguant"""
+    p = Vector((p[0], p[1], Z_TOP))
+    d = Vector((direction[0], direction[1], 0)).normalized()
+    done = 0.0
+    while done < length:
+        seg = rng.uniform(0.15, 0.4)
+        q = p + (d + Vector((-d.y, d.x, 0)) * rng.uniform(-0.35, 0.35)) * seg
+        nn = Vector((-(q - p).y, (q - p).x, 0)).normalized() * rng.uniform(w * 0.5, w)
+        marks.face([marks.v(p - nn), marks.v(q - nn), marks.v(q + nn), marks.v(p + nn)], "Fissure")
+        p = q
+        done += seg
 
 
 def crack(x, y, n, rng):
     ang = rng.uniform(0, 2 * math.pi)
-    p = Vector((x, y, 0.003))
+    p = Vector((x, y, Z_TOP))
     for _ in range(n):
         ang += rng.uniform(-0.7, 0.7)
         q = p + Vector((math.cos(ang), math.sin(ang), 0)) * rng.uniform(0.2, 0.5)
@@ -1486,54 +2536,69 @@ def crack(x, y, n, rng):
         p = q
 
 
-def blotch(cx, cy, rx, ry, mat, z, rng):
+# Les fissures suivent les bords des rapiéçages (le goudron neuf se décolle de l'ancien)
+for x0, x1, y0, y1, age in patches:
+    if rngs.random() < 0.55 and (x1 - x0) < 20:
+        edge = rngs.randrange(4)
+        if edge == 0:
+            crack_path((x0 + 0.02, y0 - 0.02), (1, 0), (x1 - x0) * rngs.uniform(0.3, 0.9), rngs)
+        elif edge == 1:
+            crack_path((x1 + 0.02, y0 + 0.02), (0, 1), (y1 - y0) * rngs.uniform(0.3, 0.9), rngs)
+        elif edge == 2:
+            crack_path((x1 - 0.02, y1 + 0.02), (-1, 0), (x1 - x0) * rngs.uniform(0.3, 0.9), rngs)
+        else:
+            crack_path((x0 - 0.02, y1 - 0.02), (0, -1), (y1 - y0) * rngs.uniform(0.3, 0.9), rngs)
+for _ in range(40):
+    x, y = rngs.uniform(-9, 9), rngs.uniform(-25, 23)
+    if on_street(x, y, 0.3) and not (abs(x) < FX and abs(y) < FY):
+        crack(x, y, rngs.randint(3, 7), rngs)
+for _ in range(20):
+    x, y = rngs.uniform(-30, 30), rngs.uniform(-37, -27)
+    if on_street(x, y, 0.3):
+        crack(x, y, rngs.randint(3, 7), rngs)
+for _ in range(5):   # quelques-unes sur le terrain, discrètes
+    crack(rngs.uniform(-6, 6), rngs.uniform(-4, 4), rngs.randint(2, 4), rngs)
+
+
+def blotch(cx, cy, rx, ry, mat, rng):
     k = rng.randint(8, 12)
     off = rng.uniform(0, 10)
     pts = []
     for i in range(k):
         a = 2 * math.pi * i / k
         f = 1 + 0.35 * noise.noise(Vector((math.cos(a) * 1.3 + off, math.sin(a) * 1.3, off)))
-        pts.append((cx + rx * f * math.cos(a), cy + ry * f * math.sin(a), 0.0))
-    marks.prism(pts, (0, 0, z), mat)
+        pts.append((cx + rx * f * math.cos(a), cy + ry * f * math.sin(a), Z_TOP - 0.001))
+    marks.prism(pts, (0, 0, 0.001), mat)
 
 
-def on_street(x, y, margin):
-    if abs(x) < RW + margin or abs(y - RY) < RW + margin:
-        return False
-    if y > -25.6 + margin:
-        x0, x1 = street_span(y)
-        return x0 + margin < x < x1 - margin
-    return -38.37 + margin < y < -25.6 - margin
+for cx, cy, rx, ry in ((7.0, 9.0, 0.6, 0.4), (-6.5, 7.8, 0.5, 0.6), (-4.0, -14.2, 0.7, 0.4), (5.5, -8.6, 0.4, 0.3),
+                       (-20.0, -33.0, 0.9, 0.5)):
+    blotch(cx, cy, rx, ry, "Tache", rngs)
 
+# Gravillons et chewing-gums : petits points clairs incrustés (pas sur le terrain)
+n_dots = 0
+while n_dots < 260:
+    x, y = rngs.uniform(-30, 30), rngs.uniform(-38, 23)
+    if not on_street(x, y, 0.1) or (abs(x) < FX + 0.3 and abs(y) < FY + 0.3):
+        continue
+    r = rngs.uniform(0.015, 0.035)
+    marks.face([marks.v((x + r * math.cos(2 * math.pi * i / 6), y + r * math.sin(2 * math.pi * i / 6), Z_TOP)) for i in range(6)],
+               "Gravillon")
+    n_dots += 1
 
-for _ in range(45):
-    x, y = rngs.uniform(-9, 9), rngs.uniform(-38, 23)
-    if on_street(x, y, 0.3) and x * x + y * y > 1.0:
-        crack(x, y, rngs.randint(3, 7), rngs)
-for _ in range(22):
-    x, y = rngs.uniform(-30, 30), rngs.uniform(-37, -27)
-    if on_street(x, y, 0.3):
-        crack(x, y, rngs.randint(3, 7), rngs)
-# Vieux goudron : rustines par-dessus le béton, tranchées rebouchées
-for cx, cy, rx, ry, mat in ((-3.6, -10.0, 1.3, 0.8, "Goudron"), (3.9, -19.5, 0.9, 1.6, "Goudron_Vieux"),
-                            (2.6, 10.5, 1.6, 0.9, "Goudron_Vieux"), (-5.2, 19.0, 1.1, 0.8, "Goudron"),
-                            (-4.6, 2.9, 0.9, 0.6, "Goudron_Vieux"), (5.1, -3.2, 0.7, 0.5, "Goudron"),
-                            (-30.0, -29.0, 2.2, 1.0, "Goudron"), (26.0, -35.0, 1.6, 1.2, "Goudron_Vieux"),
-                            (-12.0, -35.5, 1.2, 0.9, "Goudron"), (12.5, -28.6, 2.6, 1.1, "Goudron_Vieux"),
-                            (-2.8, -21.8, 1.0, 0.7, "Goudron_Vieux"), (4.6, 17.0, 1.2, 1.4, "Goudron")):
-    blotch(cx, cy, rx, ry, mat, rngs.uniform(0.008, 0.014), rngs)
-marks.box((RW + 0.05, -16.6, 0.0), (6.8, -15.9, 0.012), "Goudron")                 # tranchée en travers
-marks.box((-6.15, -16.45, 0.0), (-RW - 0.05, -15.95, 0.012), "Goudron_Vieux")
-marks.box((2.0, 6.3, 0.0), (2.7, Y_MAX, 0.012), "Goudron")                           # tranchée le long de la rue
-marks.box((-48.0, -30.9, 0.0), (-6.4, -30.3, 0.012), "Goudron_Vieux")
-for cx, cy, rx, ry in ((7.0, 9.0, 0.6, 0.4), (-6.5, 7.8, 0.5, 0.6), (-4.0, -14.2, 0.7, 0.4), (5.5, -8.6, 0.4, 0.3)):
-    blotch(cx, cy, rx, ry, "Tache", 0.004, rngs)
-for cx, cy, r in ((3.2, -15.0, 0.33), (-3.0, 14.0, 0.33), (-22.0, -34.2, 0.33), (18.0, -35.0, 0.33), (-2.0, -29.0, 0.33)):
-    marks.cyl((cx, cy, 0.0), (cx, cy, 0.012), r, "Plaque_Egout", segs=16)
-# Le trou d'où vient le palet : une grille d'égout dans la rigole
-marks.box((-0.36, -0.36, -RD), (0.36, 0.36, 0.008), "Metal")
-marks.cyl((0.0, 0.0, 0.0), (0.0, 0.0, 0.010), 0.24, "Trou", segs=20)
+# Plaques d'égout rondes et regards carrés en fonte, posés dans les rapiéçages
+for cx, cy in ((3.2, -15.0), (-3.0, 14.0), (-22.0, -34.2), (18.0, -35.0), (-2.0, -29.0)):
+    marks.cyl((cx, cy, 0.0), (cx, cy, Z_TOP + 0.004), 0.34, "Metal", segs=16)
+    marks.cyl((cx, cy, Z_TOP + 0.004), (cx, cy, Z_TOP + 0.006), 0.29, "Plaque_Egout", segs=16)
+for cx, cy, h in ((-4.6, -20.4, 0.3), (5.2, 18.4, 0.25), (30.0, -27.4, 0.3), (-3.8, 9.6, 0.22)):
+    marks.box((cx - h, cy - h, 0.0), (cx + h, cy + h, Z_TOP + 0.004), "Metal")
+    marks.box((cx - h + 0.04, cy - h + 0.04, Z_TOP + 0.004), (cx + h - 0.04, cy + h - 0.04, Z_TOP + 0.006), "Plaque_Egout")
+# Le trou d'où vient le palet : regard carré en fonte ouvert, au milieu d'un rapiéçage
+marks.box((-0.42, -0.42, 0.0), (0.42, 0.42, Z_TOP + 0.006), "Metal")
+marks.box((-0.36, -0.36, Z_TOP + 0.006), (0.36, 0.36, Z_TOP + 0.008), "Plaque_Egout")
+marks.cyl((0.0, 0.0, Z_TOP + 0.008), (0.0, 0.0, Z_TOP + 0.010), 0.24, "Trou", segs=20)
 marks.finish()
+
 
 # --------------------------------------------------------------------------------------------------------------
 # Éclairage : quatre vieux lampadaires bien pourris (deux crosses murales, deux poteaux), dont un mort
@@ -1546,8 +2611,9 @@ rngl = random.Random("lampadaires")
 def lamp_head(h, lean, etat):
     """Vieille tête de lampadaire : bol en tôle rouillée, penché ; vasque fêlée, absente ou ampoule morte"""
     down = (Vector((0, 0, -1)) + lean).normalized()
-    lum.cyl(h - down * 0.08, h + down * 0.06, 0.07, "Rouille", segs=8, r1=0.26)          # bol
-    lum.cyl(h - down * 0.1, h - down * 0.16, 0.05, "Rouille_Claire", segs=6, r1=0.02)    # chapeau
+    if etat != "bricole":
+        lum.cyl(h - down * 0.08, h + down * 0.06, 0.07, "Rouille", segs=8, r1=0.26)          # bol
+        lum.cyl(h - down * 0.1, h - down * 0.16, 0.05, "Rouille_Claire", segs=6, r1=0.02)    # chapeau
     if etat == "ok":
         lum.cyl(h + down * 0.06, h + down * 0.2, 0.22, "Verre_Lampe", segs=8, r1=0.12)
         lum.cyl(h + down * 0.05, h + down * 0.14, 0.07, "Sodium", segs=6, r1=0.04)
@@ -1558,6 +2624,18 @@ def lamp_head(h, lean, etat):
             ang = math.pi * k / 4
             p = h + down * 0.12 + (a * math.cos(ang) + down.cross(a) * math.sin(ang)) * 0.18
             lum.prism([p, p + down * 0.08 + a * 0.02, p + down * 0.05 - a * 0.04], down.cross(a) * 0.01, "Verre_Lampe")
+    elif etat == "bricole":   # tête d'origine arrachée : projecteur de chantier noir sanglé au bras avec des rilsans
+        a = down.orthogonal().normalized()
+        side = down.cross(a).normalized()
+        c = h + down * 0.14
+        q = lambda du, dv, dw: c + (a * du + side * dv + down * dw) * 1.35
+        lum.prism([q(-0.15, -0.12, 0.0), q(0.15, -0.12, 0.0), q(0.15, 0.12, 0.0), q(-0.15, 0.12, 0.0)], down * 0.09, "Projecteur")
+        lum.prism([q(-0.12, -0.09, 0.09), q(0.12, -0.09, 0.09), q(0.12, 0.09, 0.09), q(-0.12, 0.09, 0.09)], down * 0.012, "Halogene")
+        for du in (-0.11, -0.03, 0.05, 0.13):                                                   # ailettes
+            lum.prism([q(du, -0.12, -0.04), q(du + 0.02, -0.12, -0.04), q(du + 0.02, 0.12, -0.04), q(du, 0.12, -0.04)], down * 0.04, "Projecteur")
+        for dv in (-0.05, 0.05):                                                                # rilsans blancs
+            lum.cyl(h + side * dv - a * 0.05, h + side * dv + a * 0.05, 0.035, "Rilsan", segs=6)
+        lum.cyl(q(0.0, 0.0, -0.04), h, 0.03, "Projecteur", segs=6)                              # étrier
     else:                  # morte : ampoule nue, éteinte, toile d'araignée de câbles
         lum.cyl(h + down * 0.05, h + down * 0.15, 0.045, "Ampoule_Morte", segs=6, r1=0.03)
 
@@ -1566,8 +2644,9 @@ def sagging_cable(p0, p1, sag, r=0.009):
     lum.tube(catenary(p0, p1, sag, n=8), r, "Fil", segs=4, caps=False)
 
 
-def crosse_pourrie(b, side, u, z, etat, droop=0.12):
-    u = place(b, side, u, z - 0.5, z + 0.6, 0.4)
+def crosse_pourrie(b, side, u, z, etat, droop=0.12, fixed=False):
+    if not fixed:
+        u = place(b, side, u, z - 0.5, z + 0.6, 0.4)
     _, t, n, _ = side_frame(b, side)
     p = sp(b, side, u, z, 0.0)
     side_box(lum, b, side, u - 0.1, u + 0.1, z - 0.32, z + 0.12, 0.0, 0.035, "Rouille")       # platine
@@ -1582,6 +2661,16 @@ def crosse_pourrie(b, side, u, z, etat, droop=0.12):
         c = a1.lerp(a2, f) if f < 0.5 else a2.lerp(a3, f)
         lum.cyl(c - (a3 - a1).normalized() * 0.06, c + (a3 - a1).normalized() * 0.06, 0.03, "Rouille", segs=6)
     lamp_head(a3 + n * 0.1 - Vector((0, 0, 0.05)), n * 0.25 + t * 0.12, etat)
+    if etat == "bricole":   # rallonge orange scotchée le long du bras, qui pend jusqu'au boîtier
+        lum.tube([a3 + n * 0.08 - Vector((0, 0, 0.06)), a3 - Vector((0, 0, 0.035)), a2 - Vector((0, 0, 0.035)),
+                  a1 - Vector((0, 0, 0.035))], 0.011, "Rallonge", segs=5)
+        for f in (0.25, 0.6, 0.9):
+            c = a1.lerp(a3, f) - Vector((0, 0, 0.01))
+            lum.cyl(c - (a3 - a1).normalized() * 0.03, c + (a3 - a1).normalized() * 0.03, 0.038, "Scotch", segs=6)
+        lum.tube(catenary(a1 - Vector((0, 0, 0.04)), sp(b, side, u - 0.3, z - 0.75, 0.1), 0.25, n=8), 0.011, "Rallonge", segs=5)
+        side_box(lum, b, side, u - 0.42, u - 0.18, z - 1.05, z - 0.75, 0.0, 0.1, "Coffret")
+        anchor(sp(b, side, u - 0.3, z - 0.9, 0.0), f"{b['name']} {side} lampadaire bricolé")
+        return
     # Câble d'alimentation qui pend du bras au mur, rafistolé au scotch
     c0 = a2 + Vector((0, 0, -0.03))
     c1 = sp(b, side, u + 0.35, z - 0.55, 0.02)
@@ -1615,61 +2704,415 @@ def poteau_pourri(x, y, lean, arm, etat, h=5.2):
         lum.box(c + Vector((-0.07, -0.08, -0.06)), c + Vector((0.07, -0.072, 0.06)), col)
     c = base + Vector((0, 0, 0.75))
     lum.box(c + Vector((-0.06, 0.07, -0.12)), c + Vector((0.07, 0.1, 0.12)), "Rouille_Claire")
-    sagging_cable(top - Vector((0, 0, 0.3)), base + Vector((0.1, 0.1, 2.0)), 0.35)
+    # Câble qui descend du bras en boucle jusqu'à un boîtier rouillé collé au poteau (rien ne finit dans le vide)
+    c = base.lerp(top, 2.2 / h) + a * 0.07
+    lum.box(c - Vector((0.05, 0.05, 0.12)), c + Vector((0.05, 0.05, 0.08)), "Rouille_Claire")
+    sagging_cable(p1 - Vector((0, 0, 0.04)), c + Vector((0, 0, 0.08)), 0.35)
 
 
 crosse_pourrie(B["Maison_BasGauche"], "-x", 9.0, 4.3, "ok")
+# Dans le champ de la caméra : au-dessus de la cage de droite, projecteur de chantier bricolé sur la vieille crosse
+crosse_pourrie(*LAMPE_CHAMP, "bricole", droop=0.16, fixed=True)
 crosse_pourrie(B["Maison_HautGauche"], "-y", 5.0, 4.4, "fele", droop=0.2)
 poteau_pourri(-6.55, -20.15, (0.12, 0.05), (1, 0), "morte")       # rue du haut, devant la tour : éteint
 poteau_pourri(-9.4, 12.0, (0.05, -0.16), (1, 0.15), "ok")          # rue côté caméra
 lum.finish()
 
 # --------------------------------------------------------------------------------------------------------------
-# Chantier : blocs béton calés sur les murs de la référence, barrières qui ferment la rue, cônes, échafaudage
+# Chantier : barricades calées sur les murs de la référence, barrières qui ferment la rue, cônes, échafaudage
 # --------------------------------------------------------------------------------------------------------------
 c_ch = ensure_collection("Chantier", work)
-blocks = Part("Blocs_Terrain", c_ch)
+bk = Part("Barricades", c_ch)
 BH = 0.5    # hauteur des murs de la référence (joueur : 0.35)
-rngb = random.Random("blocs")
+PAL_MATS = ("Palette", "Palette", "Palette", "Palette_Grise", "Palette_Grise", "Palette_Bleue")
 
 
-def block(x0, x1, y0, y1, along_x):
-    mat = rngb.choice(("Beton_Bloc", "Beton_Bloc", "Beton_Bloc_Sombre"))
-    h = BH + rngb.uniform(-0.02, 0.02)
-    blocks.box((x0, y0, 0.0), (x1, y1, h), mat, bottom=False, bevel=0.035)
-    L = (x1 - x0) if along_x else (y1 - y0)
-    n = max(1, round(L / 0.95))
+def obx(part, M, mn, mx, mat):
+    """Pavé dans un repère local M (local -> monde), pour les objets penchés ou tournés"""
+    base = [M @ Vector((mn[0], mn[1], mn[2])), M @ Vector((mx[0], mn[1], mn[2])), M @ Vector((mx[0], mx[1], mn[2])),
+            M @ Vector((mn[0], mx[1], mn[2]))]
+    part.prism(base, M.to_3x3() @ Vector((0, 0, mx[2] - mn[2])), mat)
+
+
+class Mur:
+    """Repère d'un mur de la référence : u le long du mur, v vers l'extérieur (v = 0 : face du collider, celle où
+    rebondit le palet), z vers le haut. kind : haut / bas / cote (hauteurs permises), depth : place derrière"""
+
+    def __init__(self, p0, t, d, L, kind, depth):
+        self.p0, self.t, self.d = Vector(p0), Vector(t), Vector(d)
+        self.L, self.kind, self.depth = L, kind, depth
+        self.R = Matrix(((self.t.x, self.d.x, 0), (self.t.y, self.d.y, 0), (self.t.z, self.d.z, 1))).to_4x4()
+
+    def w(self, u, v, z):
+        return self.p0 + self.t * u + self.d * v + Vector((0, 0, z))
+
+    def M(self, u, v, z=0.0, yaw=0.0, tilt=0.0):
+        """Repère local posé en (u, v, z) ; tilt > 0 : le haut s'éloigne du terrain"""
+        return Matrix.Translation(self.w(u, v, z)) @ self.R @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(-tilt, 4, "X")
+
+    def box(self, u0, u1, v0, v1, z0, z1, mat, bevel=0.0):
+        bk.box(self.w(u0, v0, z0), self.w(u1, v1, z1), mat, bevel=bevel)
+
+    def extrude(self, u0, L, prof, mat):
+        bk.prism([self.w(u0, v, z) for v, z in prof], self.t * L, mat)
+
+
+class Mod:
+    """Élément du premier rang : face(z) / back(z) = v des faces avant et arrière, top = (v0, v1) du dessus ou None"""
+
+    def __init__(self, kind, u0, u1, h, face, back, top):
+        self.kind, self.u0, self.u1, self.h, self.face, self.back, self.top = kind, u0, u1, h, face, back, top
+
+
+def ruban(p, q, nrm, mat, w=0.045, th=0.003):
+    """Bande plate de p à q, posée sur une surface de normale nrm (scotch, rubalise)"""
+    x = Vector(q) - Vector(p)
+    L = x.length
+    if L < 1e-4:
+        return
+    x /= L
+    nrm = Vector(nrm) - x * Vector(nrm).dot(x)
+    if nrm.length < 1e-5:
+        return
+    nrm.normalize()
+    M = Matrix((x, nrm.cross(x), nrm)).transposed().to_4x4()
+    M.translation = Vector(p)
+    obx(bk, M, (0, -w / 2, 0), (L, w / 2, th), mat)
+
+
+def rubalise(p, q, sag=0.06, seg=0.22):
+    """Rubalise rouge et blanche tendue de p à q (bande verticale qui pend un peu)"""
+    p, q = Vector(p), Vector(q)
+    n = max(2, math.ceil((q - p).length / seg))
+    pts = [p.lerp(q, k / n) - Vector((0, 0, sag * 4 * (k / n) * (1 - k / n))) for k in range(n + 1)]
+    side = Vector((0, 0, 1)).cross(q - p)
+    if side.length < 1e-4:
+        side = Vector((1, 0, 0))
     for k in range(n):
-        t = (k + 0.5) / n
-        cx = x0 + (x1 - x0) * t if along_x else (x0 + x1) / 2
-        cy = (y0 + y1) / 2 if along_x else y0 + (y1 - y0) * t
-        for off in (-0.22, 0.22):
-            px, py = (cx, cy + off) if along_x else (cx + off, cy)
-            blocks.cyl((px, py, h), (px, py, h + 0.07), 0.13, mat, segs=10)
+        ruban(pts[k], pts[k + 1], side, ("Barriere_Rouge", "Barriere_Blanc")[k % 2], w=0.05, th=0.002)
 
 
-def block_row(a0, a1, b0, b1, along_x, n):
-    gap = 0.03
-    step = (a1 - a0) / n
+def bande(p, q, nrm, mat):
+    """Bande collée en travers d'un joint : scotch gris ou rubalise (moitié rouge, moitié blanche)"""
+    if mat == "rubalise":
+        m = Vector(p).lerp(Vector(q), 0.5)
+        ruban(p, m, nrm, "Barriere_Rouge", w=0.05)
+        ruban(m, q, nrm, "Barriere_Blanc", w=0.05)
+    else:
+        ruban(p, q, nrm, "Scotch_Gris", w=0.05)
+
+
+# Éléments du premier rang ------------------------------------------------------------------------------------
+def gba(W, u0, L, h, rng):
+    """Séparateur béton (GBA) : profil à pied évasé, trous de levage, passage d'eau, arête épaufrée, boue au pied"""
+    prof = [(0.0, 0.0), (0.0, 0.075), (0.13, 0.25), (0.2, h), (0.4, h), (0.47, 0.25), (0.6, 0.075), (0.6, 0.0)]
+    W.extrude(u0 + 0.006, L - 0.012, prof, rng.choice(("Beton_Bloc", "Beton_Bloc", "Beton_Bloc_Sombre")))
+    um = u0 + L / 2
+    for uu in ((u0 + 0.35, u0 + L - 0.35) if L > 1.0 else (um,)):
+        W.box(uu - 0.06, uu + 0.06, 0.27, 0.33, h, h + 0.004, "Gaine")
+    if L > 1.2:
+        W.box(um - 0.13, um + 0.13, -0.004, -0.001, 0.0, 0.075, "Gaine")
+    W.box(u0 + 0.01, u0 + L - 0.01, -0.002, 0.0, 0.0, rng.uniform(0.04, 0.07), "Crasse")
+    if rng.random() < 0.5:
+        uu = rng.uniform(u0 + 0.15, u0 + L - 0.35)
+        W.box(uu, uu + rng.uniform(0.08, 0.2), 0.195, 0.24, h - 0.05, h + 0.002, "Ciment")
+
+    def face(z):
+        if z < 0.075:
+            return 0.0
+        if z < 0.25:
+            return 0.13 * (z - 0.075) / 0.175
+        return 0.13 + 0.07 * (z - 0.25) / (h - 0.25)
+    return Mod("gba", u0, u0 + L, h, face, lambda z: 0.6 - face(z), (0.22, 0.38))
+
+
+def plast(W, u0, L, h, mat, rng):
+    """Séparateur plastique lesté à l'eau (rouge ou blanc) : nervures, passages de fourche, bouchon, salissures"""
+    prof = [(0.0, 0.0), (0.0, 0.1), (0.05, 0.15), (0.075, h - 0.06), (0.11, h), (0.34, h), (0.375, h - 0.06),
+            (0.4, 0.15), (0.45, 0.1), (0.45, 0.0)]
+    W.extrude(u0 + 0.01, L - 0.02, prof, mat)
+    n = 3 if L > 0.8 else 2
     for k in range(n):
-        s0, s1 = a0 + k * step + gap / 2, a0 + (k + 1) * step - gap / 2
-        if along_x:
-            block(s0, s1, b0, b1, True)
+        uc = u0 + L * (k + 0.5) / n
+        W.box(uc - 0.06, uc + 0.06, 0.04, 0.075, 0.2, h - 0.1, mat)
+        W.box(uc - 0.06, uc + 0.06, 0.375, 0.41, 0.2, h - 0.1, mat)
+        W.box(uc - 0.08, uc + 0.08, -0.004, -0.001, 0.0, 0.07, "Gaine")
+    other = "Barriere_Blanc" if mat == "Barriere_Rouge" else "Barriere_Rouge"
+    bk.cyl(W.w(u0 + L * 0.5, 0.225, h), W.w(u0 + L * 0.5, 0.225, h + 0.03), 0.06, other, segs=8)
+    W.box(u0 + 0.01, u0 + L - 0.01, -0.002, 0.0, 0.0, rng.uniform(0.05, 0.12), "Crasse")
+
+    def face(z):
+        return 0.0 if z < 0.1 else 0.05 + 0.025 * min(1.0, (z - 0.15) / max(0.1, h - 0.21))
+    return Mod("plast", u0, u0 + L, h, face, lambda z: 0.45 - face(z), (0.12, 0.33))
+
+
+def palette(M, mat, rng):
+    """Palette Europe 1.2 x 0.8 dans son repère (x : 1.2 m, y : 0.8 m, dessus à z = 0.144), parfois une planche arrachée"""
+    def P(a, b):
+        obx(bk, M, a, b, mat)
+    for v0 in (0.0, 0.35, 0.7):
+        P((0.0, v0, 0.0), (1.2, v0 + 0.1, 0.022))
+    for u in (0.0, 0.5275, 1.055):
+        for v0 in (0.0, 0.3275, 0.655):
+            P((u, v0, 0.022), (u + 0.145, v0 + 0.145, 0.1))
+        P((u, 0.0, 0.1), (u + 0.145, 0.8, 0.122))
+    for a, b in ((0.0, 0.145), (0.2, 0.3), (0.35, 0.45), (0.5, 0.6), (0.655, 0.8)):
+        if rng.random() > 0.08:
+            P((0.0, a, 0.122), (1.2, b, 0.144))
+
+
+def pile(W, u0, n, rng, L=1.28):
+    """Pile de palettes mal alignées, celle du dessus de travers ; aucune ne dépasse côté terrain"""
+    for i in range(n):
+        yaw = rng.uniform(-0.05, 0.05) if i < n - 1 else rng.uniform(-0.12, 0.12)
+        vc = 0.4 + 0.62 * abs(yaw) + rng.uniform(0.0, 0.03)
+        M = W.M(u0 + L / 2 + rng.uniform(-0.02, 0.02), vc, 0.144 * i, yaw) @ Matrix.Translation((-0.6, -0.4, 0.0))
+        palette(M, rng.choice(PAL_MATS), rng)
+    return Mod("pile", u0, u0 + L, 0.144 * n, lambda z: 0.02, lambda z: 0.84, (0.1, 0.7))
+
+
+def dresse(W, u0, rng, L=1.28):
+    """Une ou deux palettes debout, penchées en arrière, le pied calé par des sacs de gravats"""
+    lean = rng.uniform(0.1, 0.18)
+    n = rng.choice((1, 2, 2))
+    for k in range(n):
+        M = (W.M(u0 + 0.04 + rng.uniform(0.0, 0.03), 0.02 + 0.15 * k, 0.0, 0.0, lean)
+             @ Matrix.Translation((0.0, 0.144, 0.0)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+        palette(M, rng.choice(PAL_MATS), rng)
+    vb = 0.2 + 0.15 * (n - 1)
+    for k in range(3):
+        uu = u0 + 0.22 + k * 0.42
+        W.box(uu - 0.19, uu + 0.19, vb, vb + 0.27, 0.0, 0.12, "Sac_Gravats", bevel=0.03)
+    if rng.random() < 0.6:
+        uu = u0 + 0.4 + rng.random() * 0.5
+        W.box(uu - 0.19, uu + 0.19, vb, vb + 0.27, 0.12, 0.24, "Sac_Gravats", bevel=0.03)
+    t_ = math.tan(lean)
+    return Mod("dresse", u0, u0 + L, 0.8 * math.cos(lean), lambda z: 0.02 + z * t_,
+               lambda z: 0.164 + 0.15 * (n - 1) + z * t_, None)
+
+
+def plot(M, n=1):
+    """Plot de chantier (n : plots empilés) ; renvoie le haut, pour y nouer la rubalise"""
+    obx(bk, M, (-0.2, -0.2, 0.0), (0.2, 0.2, 0.04), "Caoutchouc")
+    for i in range(n):
+        d = 0.07 * i
+        bk.cyl(M @ Vector((0, 0, 0.04 + d)), M @ Vector((0, 0, 0.30 + d)), 0.15, "Cone_Orange", segs=10, r1=0.10)
+        bk.cyl(M @ Vector((0, 0, 0.30 + d)), M @ Vector((0, 0, 0.40 + d)), 0.10, "Barriere_Blanc", segs=10, r1=0.075)
+        bk.cyl(M @ Vector((0, 0, 0.40 + d)), M @ Vector((0, 0, 0.62 + d)), 0.075, "Cone_Orange", segs=10, r1=0.025)
+    return M @ Vector((0, 0, 0.58 + 0.07 * (n - 1)))
+
+
+def plot_couche(W, u, v, z, yaw):
+    """Plot renversé sur le côté"""
+    plot(W.M(u, v, z + 0.2, yaw) @ Matrix.Rotation(math.radians(105), 4, "Y"))
+
+
+def plots(W, u0, L, rng, ties):
+    """Deux plots reliés par la rubalise, une planche posée sur chant devant (c'est elle que touche le palet)"""
+    W.box(u0 + 0.02, u0 + L - 0.02, 0.0, 0.035, 0.0, 0.2, rng.choice(("Planche", "Bois_Vieux", "Planche_Echaf")))
+    for f in (0.27, 0.73):
+        uu = u0 + L * f + rng.uniform(-0.03, 0.03)
+        ties.append((uu, plot(W.M(uu, 0.26, 0.0, rng.uniform(-0.3, 0.3)))))
+    return Mod("plots", u0, u0 + L, 0.2, lambda z: 0.0 if z < 0.2 else 0.1, lambda z: 0.035 if z < 0.2 else 0.46, None)
+
+
+# Éléments du second rang (derrière, ajourés ou plus hauts) ----------------------------------------------------
+def vauban(W, u0, L, v, rng, ties):
+    """Barrière Vauban galvanisée (1.1 m, barreaux), pieds plats, parfois lestée de sacs"""
+    M = W.M(u0, v, 0.0, rng.uniform(-0.03, 0.03))
+    mat = rng.choice(("Metal_Clair", "Metal_Clair", "Echafaudage"))
+    P = lambda x, z: M @ Vector((x, 0.0, z))
+    for x in (0.06, L - 0.06):
+        obx(bk, M, (x - 0.02, -0.2, 0.0), (x + 0.02, 0.2, 0.025), "Metal")
+        bk.cyl(P(x, 0.025), P(x, 1.1), 0.02, mat, segs=6)
+        if rng.random() < 0.5:
+            obx(bk, M, (x - 0.18, 0.02, 0.025), (x + 0.18, 0.2, 0.13), "Sac_Gravats")
+    for z in (0.14, 1.08):
+        bk.cyl(P(0.06, z), P(L - 0.06, z), 0.018, mat, segs=6)
+    n = int((L - 0.2) / 0.11)
+    for k in range(n):
+        x = 0.06 + (L - 0.12) * (k + 1) / (n + 1)
+        bk.cyl(P(x, 0.14), P(x, 1.08), 0.009, mat, segs=4, caps=False)
+    ties += [(u0 + 0.06, P(0.06, 1.06)), (u0 + L - 0.06, P(L - 0.06, 1.06))]
+
+
+def treteau(W, u0, L, v, ties):
+    """Barrière de chantier rouge et blanche sur deux tréteaux"""
+    for x in (u0 + 0.15, u0 + L - 0.15):
+        top = W.w(x, v, 0.85)
+        for dv in (-0.28, 0.28):
+            bk.cyl(W.w(x, v + dv, 0.0), top, 0.02, "Metal", segs=4)
+    n = 6
+    for k in range(n):
+        W.box(u0 + L * k / n, u0 + L * (k + 1) / n, v - 0.035, v - 0.015, 0.72, 0.92, ("Barriere_Rouge", "Barriere_Blanc")[k % 2])
+    ties += [(u0, W.w(u0, v - 0.025, 0.9)), (u0 + L, W.w(u0 + L, v - 0.025, 0.9))]
+
+
+def fut(W, u, v, rng, ties):
+    """Fût de 200 l (bleu rouillé, rouillé ou de signalisation orange et blanc)"""
+    c = W.w(u, v, 0.0)
+    mat = rng.choice(("Fut_Bleu", "Fut_Bleu", "Rouille", "Cone_Orange"))
+    Z = lambda z: c + Vector((0, 0, z))
+    bk.cyl(Z(0.0), Z(0.88), 0.29, mat, segs=12)
+    for z in (0.3, 0.6):
+        bk.cyl(Z(z - 0.015), Z(z + 0.015), 0.302, mat, segs=12)
+    if mat == "Cone_Orange":
+        for z in (0.45, 0.68):
+            bk.cyl(Z(z), Z(z + 0.1), 0.296, "Barriere_Blanc", segs=12)
+    elif mat == "Fut_Bleu":
+        bk.cyl(Z(0.0), Z(rng.uniform(0.08, 0.2)), 0.296, "Rouille", segs=12)
+    bk.cyl(Z(0.88), Z(0.9), 0.27, "Metal", segs=12)
+    ties.append((u, Z(0.9)))
+
+
+def balise(W, u, v, rng, ties, tilt=0.0):
+    """Balise de chantier orange à bandes blanches sur socle en caoutchouc"""
+    M = W.M(u, v, 0.0, rng.uniform(0, 6.28), tilt)
+    obx(bk, M, (-0.15, -0.15, 0.0), (0.15, 0.15, 0.05), "Caoutchouc")
+    P = lambda z: M @ Vector((0, 0, z))
+    bk.cyl(P(0.05), P(0.85), 0.035, "Cone_Orange", segs=8)
+    for z in (0.62, 0.74):
+        bk.cyl(P(z), P(z + 0.07), 0.038, "Barriere_Blanc", segs=8)
+    bk.cyl(P(0.85), P(0.9), 0.045, "Cone_Orange", segs=8)
+    ties.append((u, P(0.8)))
+
+
+# Remplissage d'un mur ----------------------------------------------------------------------------------------
+WEIGHTS = {
+    "bas": (("gba", 3), ("plast", 3), ("pile", 4), ("plots", 1)),
+    "haut": (("gba", 2), ("plast", 3), ("pile", 2), ("dresse", 2), ("plots", 1)),
+    "cote": (("gba", 2), ("plast", 2), ("pile", 2), ("dresse", 2), ("plots", 1)),
+}
+H_FRONT = {"bas": 0.5, "haut": 0.8, "cote": 0.75}     # mur du bas : devant la caméra, il doit rester bas
+
+
+def barricade(W, seed):
+    rng = random.Random(seed)
+    hf = H_FRONT[W.kind]
+    mods, ties = [], []
+    u, prev = 0.0, None
+    while W.L - u > 0.02:
+        rest = W.L - u
+        items = [(k, w_) for k, w_ in WEIGHTS[W.kind] if k != prev]
+        r = rng.uniform(0, sum(w_ for _, w_ in items))
+        kind = items[-1][0]
+        for k, w_ in items:
+            r -= w_
+            if r <= 0:
+                kind = k
+                break
+        L = {"gba": rng.choice((1.5, 2.0)), "plast": rng.choice((1.0, 2.0) if W.kind == "cote" else (2.0, 3.0)),
+             "pile": 1.28, "dresse": 1.28, "plots": 1.0}[kind]
+        if L > rest - 0.6:       # pas de chute trop courte au bout : on finit à la mesure
+            if abs(rest - 1.28) < 0.06 and prev != "pile":
+                kind, L = "pile", rest
+            elif rest <= 2.4:
+                kind, L = "gba", rest
+            else:
+                kind, L = "gba", rest - 1.28
+        new = []
+        if kind == "gba":
+            new.append(gba(W, u, L, hf, rng))
+        elif kind == "plast":
+            mat = rng.choice(("Barriere_Rouge", "Barriere_Blanc"))
+            k = max(1, round(L))
+            for i in range(k):
+                new.append(plast(W, u + i * L / k, L / k, hf, mat, rng))
+                mat = "Barriere_Blanc" if mat == "Barriere_Rouge" else "Barriere_Rouge"
+        elif kind == "pile":
+            n = rng.choice((2, 3, 3)) if W.kind == "bas" else rng.choice((3, 4, 5) if W.kind == "haut" else (3, 4))
+            new.append(pile(W, u, n, rng, L))
+        elif kind == "dresse":
+            new.append(dresse(W, u, rng, L))
         else:
-            block(b0, b1, s0, s1, False)
+            new.append(plots(W, u, L, rng, ties))
+        mods += new
+        # Second rang : derrière ce qui laisse de la place
+        dep = max(m.back(0.0) for m in new)
+        r = rng.random()
+        if kind == "pile":
+            top = new[0].h
+            if r < (0.3 if W.kind == "bas" else 0.45):
+                uu = u + L * rng.uniform(0.3, 0.7)
+                ties.append((uu, plot(W.M(uu, 0.45, top, rng.uniform(-0.5, 0.5)))))
+            elif r < 0.6 and W.kind != "bas":
+                plot_couche(W, u + L * rng.uniform(0.3, 0.7), 0.45, top, rng.uniform(-0.6, 0.6))
+        elif W.kind == "bas":
+            if kind in ("gba", "plast", "plots") and r < 0.6:
+                vauban(W, u, L, dep + 0.22, rng, ties)
+            elif kind == "plast" and r < 0.85:
+                fut(W, u + L * rng.uniform(0.3, 0.7), dep + 0.31, rng, ties)
+        elif W.kind == "haut":
+            if kind in ("plast", "plots"):
+                if r < 0.35:
+                    vauban(W, u, L, dep + 0.22, rng, ties)
+                elif r < 0.6:
+                    treteau(W, u + 0.1, L - 0.2, dep + 0.32, ties)
+                elif r < 0.85:
+                    fut(W, u + L * rng.uniform(0.3, 0.7), dep + 0.31, rng, ties)
+            elif kind == "gba":
+                if r < 0.4:
+                    vauban(W, u, L, dep + 0.22, rng, ties)
+                elif r < 0.65:
+                    balise(W, u + L * rng.uniform(0.3, 0.7), dep + 0.18, rng, ties)
+            elif kind == "dresse" and r < 0.5:
+                fut(W, u + L * rng.uniform(0.3, 0.7), dep + 0.31 + 0.27, rng, ties)
+        elif kind in ("plast", "gba") and r < 0.5:
+            balise(W, u + L * rng.uniform(0.3, 0.7), dep + 0.17, rng, ties, tilt=rng.uniform(-0.08, 0.12))
+        u += L
+        prev = kind
+    # Joints scotchés : bandes de scotch gris ou de rubalise collées en travers, devant, derrière, dessus
+    for A, B in zip(mods, mods[1:]):
+        if rng.random() > 0.8:
+            continue
+        uj, hmin = A.u1, min(A.h, B.h)
+        if hmin >= 0.12:
+            for _ in range(rng.choice((1, 1, 2, 3))):
+                z, dz, a = rng.uniform(0.06, hmin - 0.05), rng.uniform(-0.04, 0.04), rng.uniform(0.1, 0.2)
+                mat = rng.choice(("Scotch_Gris", "rubalise"))
+                bande(W.w(uj - a, A.face(z) - 0.001, z - dz), W.w(uj + a, B.face(z + dz) - 0.001, z + dz), -W.d, mat)
+                if rng.random() < 0.6:
+                    bande(W.w(uj - a, A.back(z) + 0.001, z - dz), W.w(uj + a, B.back(z + dz) + 0.001, z + dz), W.d, mat)
+        if A.top and B.top and abs(A.h - B.h) < 0.12 and rng.random() < 0.6:
+            v0, v1 = max(A.top[0], B.top[0]), min(A.top[1], B.top[1])
+            if v1 - v0 > 0.05:
+                v, a = rng.uniform(v0, v1), rng.uniform(0.1, 0.2)
+                bande(W.w(uj - a, v, A.h + 0.001), W.w(uj + a, v + rng.uniform(-0.05, 0.05), B.h + 0.001),
+                      Vector((0, 0, 1)), rng.choice(("Scotch_Gris", "rubalise")))
+    # Rubalise tendue d'un point haut à l'autre, quelques bouts cassés qui pendent
+    ties.sort(key=lambda t_: t_[0])
+    for (ua, pa), (ub, pb) in zip(ties, ties[1:]):
+        dist = (pb - pa).length
+        if 0.3 < dist < 2.8 and rng.random() < 0.75:
+            rubalise(pa, pb, sag=0.04 + 0.03 * dist)
+        elif rng.random() < 0.5:
+            rubalise(pa, pa + Vector((rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12), -rng.uniform(0.25, 0.5))), sag=0.0)
 
 
-# Exactement sur les murs de la référence (les angles sont pris par les murs du haut et du bas)
-block_row(-8.662, 8.662, -6.071, -5.071, True, 9)     # mur du haut (Mur 4)
-block_row(-8.662, 8.662, 5.071, 6.071, True, 9)       # mur du bas (Mur 2)
-for x0, x1 in ((7.652, 8.652), (-8.652, -7.652)):     # côtés des buts (Murs 1a, 1b, 3a, 3b)
-    block_row(1.65, 5.071, x0, x1, False, 2)
-    block_row(-5.071, -1.65, x0, x1, False, 2)
-block(-6.25, -4.35, -7.95, -6.95, True)           # blocs en attente, hors du terrain
-blocks.box((-6.2, -7.9, BH + 0.07), (-4.3, -7.0, 2 * BH + 0.07), "Beton_Bloc_Sombre", bottom=False, bevel=0.035)
-block(4.0, 5.9, -8.1, -7.1, True)
-block(-9.8, -8.8, 6.6, 8.5, False)
-blocks.finish()
+# Exactement sur les murs de la référence (les angles sont pris par les murs du haut et du bas). Les côtés des
+# buts ne vont pas plus loin que 0.95 m derrière la face : les flancs en contreplaqué des cages sont juste après
+for i, W in enumerate((
+        Mur((8.662, -5.071, 0), (-1, 0, 0), (0, -1, 0), 17.324, "haut", 1.0),     # mur du haut (Mur 4)
+        Mur((-8.662, 5.071, 0), (1, 0, 0), (0, 1, 0), 17.324, "bas", 1.0),        # mur du bas (Mur 2)
+        Mur((7.652, 5.071, 0), (0, -1, 0), (1, 0, 0), 3.421, "cote", 0.95),       # côtés des buts (Murs 1a, 1b, 3a, 3b)
+        Mur((7.652, -1.65, 0), (0, -1, 0), (1, 0, 0), 3.421, "cote", 0.95),
+        Mur((-7.652, -5.071, 0), (0, 1, 0), (-1, 0, 0), 3.421, "cote", 0.95),
+        Mur((-7.652, 1.65, 0), (0, 1, 0), (-1, 0, 0), 3.421, "cote", 0.95))):
+    barricade(W, f"barricade{i}")
+
+# Stock du chantier hors du terrain (à la place des anciens blocs en attente)
+_r = random.Random("stock")
+_W = Mur((-4.35, -6.95, 0), (-1, 0, 0), (0, -1, 0), 1.9, "haut", 1.0)
+pile(_W, 0.0, 5, _r)
+plot(_W.M(1.62, 0.35, 0.0, 0.3), 3)
+_W = Mur((5.9, -7.1, 0), (-1, 0, 0), (0, -1, 0), 2.0, "haut", 1.0)
+plast(_W, 0.0, 1.0, 0.8, "Barriere_Rouge", _r)
+plast(_W, 1.0, 1.0, 0.8, "Barriere_Blanc", _r)
+plot_couche(_W, 1.2, 0.8, 0.0, 0.5)
+_W = Mur((-8.8, 7.7, 0), (0, 1, 0), (-1, 0, 0), 1.8, "cote", 0.95)
+pile(_W, 0.0, 3, _r)
+fut(_W, 1.55, 0.4, _r, [])
+bk.finish()
 
 barr = Part("Barrieres_Rue_Barree", c_ch)
 x, k = -6.1, 0
@@ -1707,13 +3150,14 @@ sign.finish()
 
 # Échafaudage sur la façade rue de la maison du haut à gauche (rue Montcalm)
 sc_ = Part("Echafaudage", c_ch)
-xi, xo = 8.12, 7.07
-ys_ = [-12.5 - 2.1 * i for i in range(6)]
+mhg = B["Maison_HautGauche"]
+xi, xo = mhg["x0"] - 0.33, mhg["x0"] - 1.38           # contre la façade rue de la maison du haut à gauche
+ys_ = [mhg["y1"] - 0.66 - 2.1 * i for i in range(6)]
 levels = [0.0, 2.0, 4.0, 6.0]
 for y in ys_:
     for xx in (xi, xo):
-        sc_.cyl((xx, y, H), (xx, y, 7.0), 0.025, "Echafaudage", segs=6)
-        sc_.box((xx - 0.08, y - 0.08, H), (xx + 0.08, y + 0.08, H + 0.02), "Metal")
+        sc_.cyl((xx, y, 0.0), (xx, y, 7.0), 0.025, "Echafaudage", segs=6)
+        sc_.box((xx - 0.08, y - 0.08, 0.0), (xx + 0.08, y + 0.08, 0.02), "Metal")
 for z in levels[1:]:
     for xx in (xi, xo):
         sc_.cyl((xx, ys_[0], z), (xx, ys_[-1], z), 0.025, "Echafaudage", segs=6)
@@ -1725,7 +3169,7 @@ for z in levels[1:]:
         for i in range(4):
             sc_.box((xo + 0.02 + i * 0.25, ys_[-1], z + 0.03), (xo + 0.24 + i * 0.25, ys_[0], z + 0.07), "Planche")
 for a, c in zip(ys_[:-1], ys_[1:]):
-    sc_.cyl((xo, a, H + 0.05), (xo, c, 2.0), 0.02, "Echafaudage", segs=6)
+    sc_.cyl((xo, a, 0.05), (xo, c, 2.0), 0.02, "Echafaudage", segs=6)
     sc_.cyl((xo, c, 2.0), (xo, a, 4.0), 0.02, "Echafaudage", segs=6)
 bache = [sc_.v((xo - 0.06, ys_[1] - 0.05, 4.15)), sc_.v((xo - 0.06, ys_[1] - 0.05, 6.95)),
          sc_.v((xo - 0.06, ys_[3] + 0.05, 6.95)), sc_.v((xo - 0.06, ys_[3] + 0.05, 4.4))]
@@ -1817,7 +3261,7 @@ for y0, y1 in ((-8.0, -3.4), (-11.2, -9.75)):
         y += rngv.uniform(0.3, 0.5)
 ivy.finish()
 
-# Herbes folles : pied des murs de la rue en impasse, fissures, rigole, gouttières
+# Herbes folles : pied des murs de la rue en impasse, joints des caniveaux, génoises
 grass = Part("Herbes_Folles", c_veg)
 
 
@@ -1834,84 +3278,410 @@ def tuft(x, y, z, size=1.0):
 for _ in range(16):   # pied du mur de la cour, du bar, de la tour, de la maison du haut
     tuft(WALL_X - 0.08, rngv.uniform(-11.2, -3.4), 0.0, rngv.uniform(0.8, 1.4))
 for _ in range(10):
-    tuft(-7.62 + 0.05, rngv.uniform(-13.2, -6.2), H, rngv.uniform(0.7, 1.2))
+    tuft(-7.62 + 0.05, rngv.uniform(-13.2, -6.2), 0.0, rngv.uniform(0.7, 1.2))
 for _ in range(10):
-    tuft(8.4, rngv.uniform(-23.0, -12.0), H, rngv.uniform(0.7, 1.2))
-for _ in range(14):   # dans la rigole
-    tuft(rngv.uniform(-0.15, 0.15), rngv.uniform(-25.0, 22.0), -0.03, rngv.uniform(0.5, 0.9))
+    tuft(8.4, rngv.uniform(-23.0, -12.0), 0.0, rngv.uniform(0.7, 1.2))
+for _ in range(14):   # dans les joints des caniveaux, côté chaussée
+    x0, x1, y0, y1, street = rngv.choice(CANIVEAUX)
+    tuft(x0 + 0.02 if street == "-x" else x1 - 0.02, rngv.uniform(y0 + 0.3, y1 - 0.3), -0.02, rngv.uniform(0.5, 0.9))
 for _ in range(10):   # côté caméra, au pied des façades
-    tuft(rngv.choice((9.55, -9.8)), rngv.uniform(6.5, 22.0), H, rngv.uniform(0.6, 1.1))
+    tuft(rngv.choice((9.55, -9.8)), rngv.uniform(6.5, 22.0), -0.01, rngv.uniform(0.6, 1.1))
 for x, y, z in ((-9.9, -9.5, 3.72), (-11.2, -6.4, 3.72), (17.0, -13.4, 5.82), (-7.7, -4.0, 3.64)):   # sur les génoises
     tuft(x, y, z, 1.3)
 grass.finish()
 
 # --------------------------------------------------------------------------------------------------------------
-# Cages : conteneurs de chantier ouverts côté terrain, calés au centimètre sur les buts de la référence
-# (fond et côtés des buts = parois intérieures ; portes rabattues contre les flancs)
+# Cages : échafaudages de chantier calés au centimètre sur les buts de la référence. Pas de contreplaqué dans le but :
+# le fond et les côtés restent ouverts sur l'échafaudage ; seules les faces des flancs tournées vers le terrain sont
+# en contreplaqué. La cage droite se prolonge le long de la façade de Bat_ButDroite jusqu'à la ruelle (G_EXT)
 # --------------------------------------------------------------------------------------------------------------
 c_cage = ensure_collection("Cages", work)
 G_MOUTH, G_SIDE_OUT, G_BACK, G_BACK_OUT = 8.655, 9.321, 9.311, 10.311   # profondeurs (|x|) de la référence
-G_HALF, G_HALF_OUT, HC = 1.65, 2.65, 2.3                                # demi-largeurs (|y|), hauteur du conteneur
+G_HALF, G_HALF_OUT, HC = 1.65, 2.65, 2.3                                # demi-largeurs (|y|), hauteur du plateau
+TR = 0.024                                                              # rayon des tubes
+# Prolongements : côté (1 gauche, -1 droite) -> (y du dernier montant, profondeur |x| du fond prolongé). Le fond
+# avance un peu (verrière et descente d'eau de Bat_ButDroite) ; il s'arrête avant Maison_BasDroite, plus avancée
+G_EXT = {-1: (5.2, 10.1)}
 rngc2 = random.Random("cages")
 for s, name in ((1, "Cage_Gauche"), (-1, "Cage_Droite")):
     cg = Part(name, c_cage)
 
     def cbox(d0, d1, y0, y1, z0, z1, mat, bevel=0.0):
-        cg.box((s * d0, y0, z0), (s * d1, y1, z1), mat, bevel=bevel)
+        cg.box((s * d0, y0, z0), (s * d1, y1, z1), mat, bevel=bevel)     # box() remet min et max dans l'ordre
 
-    cbox(G_BACK, G_BACK_OUT, -G_HALF_OUT, G_HALF_OUT, 0.0, HC, "Conteneur_Interieur")             # fond
-    for sy in (-1, 1):                                                                         # flancs
-        a, b_ = sorted((sy * G_HALF, sy * G_HALF_OUT))
-        cbox(G_MOUTH, G_SIDE_OUT, a, b_, 0.0, HC, "Conteneur_Interieur")
-        # Façade des flancs (vue au-dessus des blocs) : nervures verticales
-        for k in range(4):
-            yy = sy * (G_HALF + 0.12 + k * 0.24)
-            cbox(G_MOUTH - 0.035, G_MOUTH, yy - 0.06, yy + 0.06, 0.6, HC - 0.15, "Conteneur")
-        cbox(G_MOUTH - 0.01, G_MOUTH, a, b_, 0.6, HC - 0.02, "Conteneur")
-        # Portes ouvertes, rabattues contre les flancs, barres de fermeture
-        y_out = sy * G_HALF_OUT
-        cg.box((s * (G_MOUTH + 0.05), y_out, 0.08), (s * (G_MOUTH + 1.6), y_out + sy * 0.04, HC - 0.1), "Conteneur")
-        for k in range(5):
-            dd = G_MOUTH + 0.25 + k * 0.28
-            cg.box((s * (dd - 0.05), y_out + sy * 0.04, 0.12), (s * (dd + 0.05), y_out + sy * 0.07, HC - 0.14), "Conteneur")
-        for dd in (G_MOUTH + 0.45, G_MOUTH + 1.15):
-            cg.cyl((s * dd, y_out + sy * 0.1, 0.15), (s * dd, y_out + sy * 0.1, HC - 0.15), 0.02, "Metal", segs=6)
-        cg.box((s * (G_MOUTH + 0.6), y_out + sy * 0.04, 0.35), (s * (G_MOUTH + 1.4), y_out + sy * 0.072, 0.9), "Conteneur_Rouille")
-        # Coins en fonte
-        for z0 in (0.0, HC - 0.16):
-            for d0 in (G_MOUTH - 0.04, G_BACK_OUT - 0.16):
-                cbox(d0, d0 + 0.16, sy * G_HALF_OUT - 0.08 * (1 + sy), sy * G_HALF_OUT + 0.08 * (1 - sy), z0, z0 + 0.16, "Metal")
-    # Linteau au-dessus de l'ouverture, toit nervuré
-    cbox(G_MOUTH - 0.05, G_MOUTH + 0.12, -G_HALF_OUT, G_HALF_OUT, HC - 0.3, HC, "Conteneur")
-    cbox(G_MOUTH - 0.05, G_BACK_OUT, -G_HALF_OUT - 0.05, G_HALF_OUT + 0.05, HC, HC + 0.06, "Conteneur")
-    y = -G_HALF_OUT + 0.15
-    while y < G_HALF_OUT - 0.1:
-        cbox(G_MOUTH, G_BACK_OUT - 0.05, y - 0.05, y + 0.05, HC + 0.06, HC + 0.1, "Conteneur")
-        y += 0.3
-    for _ in range(4):   # rouille et rustines sur le toit
-        yy, dd = rngc2.uniform(-2.2, 2.0), rngc2.uniform(G_MOUTH + 0.2, G_BACK_OUT - 0.7)
-        cbox(dd, dd + rngc2.uniform(0.25, 0.6), yy, yy + rngc2.uniform(0.2, 0.6), HC + 0.1, HC + 0.105, "Conteneur_Rouille")
-    # Plancher de tôle (au ras du sol, le palet roule dessus) et bande de danger sur le linteau
-    cbox(G_MOUTH, G_BACK, -G_HALF, G_HALF, 0.0, 0.004, "Conteneur_Interieur")
-    for k in range(8):
-        yy = -G_HALF_OUT + 0.2 + k * 0.66
-        cbox(G_MOUTH - 0.07, G_MOUTH - 0.05, yy, yy + 0.33, HC - 0.25, HC - 0.05, "Panneau_Jaune")
+    def tube(d0, y0, z0, d1, y1, z1, r=TR, mat="Echafaudage"):
+        cg.cyl((s * d0, y0, z0), (s * d1, y1, z1), r, mat, segs=6)
+
+    def collier(d, y, z):
+        cg.box((s * d - 0.045, y - 0.045, z - 0.03), (s * d + 0.045, y + 0.045, z + 0.03), "Collier")
+
+    def spread(y0, y1, step=1.4):
+        n = max(1, math.ceil((y1 - y0) / step - 1e-6))
+        return [y0 + (y1 - y0) * k / n for k in range(1, n + 1)]
+
+    # Montants (devant aux angles et de part et d'autre de l'ouverture, derrière tous les 1.3 m), socles et cales
+    yA, yC = -G_HALF_OUT + 0.05, G_HALF_OUT - 0.05
+    dF, dB = G_MOUTH + 0.04, G_BACK_OUT - 0.05
+    ext = s in G_EXT
+    yB, dE = (G_EXT[s][0], G_EXT[s][1] - 0.05) if ext else (yC, dB)
+    posts = [(dF, y) for y in (yA, -G_HALF - 0.04, G_HALF + 0.04, yC)]
+    posts += [(dB, y) for y in (yA, -1.3, 0.0, 1.3, yC)]
+    posts += [(G_SIDE_OUT + 0.02, yA)]
+    if ext:
+        posts += [(dF, y) for y in spread(yC, yB)] + [(dE, y) for y in spread(yC, yB)] + [((dF + dE) / 2, yB)]
+    else:
+        posts += [(G_SIDE_OUT + 0.02, yC)]
+    for d, y in posts:
+        tube(d, y, 0.0, d, y, HC + 1.05)
+        cbox(d - 0.08, d + 0.08, y - 0.08, y + 0.08, 0.0, 0.012, "Metal")
+        cbox(d - 0.12, d + 0.12, y - 0.1, y + 0.1, 0.0, 0.006, "Planche_Echaf")
+    # Lisses (en bas, au plateau, garde-corps à 0.5 et 1 m au-dessus du plateau). Pas de lisse basse devant
+    # l'ouverture du but, ni au fond du prolongement (les portes de la façade restent accessibles)
+    for z in (0.12, HC - 0.06, HC + 0.5, HC + 1.0):
+        for ya, yb in (((yA, -G_HALF - 0.04), (G_HALF + 0.04, yB)) if z < HC - 0.1 else ((yA, yB),)):
+            tube(dF, ya, z, dF, yb, z)
+        tube(dB, yA, z, dB, yC, z)
+        if ext and z > 0.2:
+            tube(dB, yC, z, dE, yC, z)
+            tube(dE, yC, z, dE, yB, z)
+        tube(dF, yA, z, dB, yA, z)
+        tube(dF, yB, z, dE, yB, z)
+    for d, y in posts:
+        for z in (HC - 0.06, HC + 1.0):
+            collier(d, y, z)
+    # Diagonales sur le fond et les flancs (côté extérieur)
+    tube(dB + 0.03, yA, 0.15, dB + 0.03, 0.0, HC - 0.1, r=0.02)
+    tube(dB + 0.03, 0.0, HC - 0.1, dB + 0.03, yC, 0.15, r=0.02)
+    if ext:
+        tube(dE + 0.03, yC, HC - 0.1, dE + 0.03, yB, 0.9, r=0.02)
+    tube(dF, yA - 0.03, 0.15, dB, yA - 0.03, HC - 0.1, r=0.02)
+    tube(dF, yB + 0.03, 0.15, dE, yB + 0.03, HC - 0.1, r=0.02)
+    # Plateau en planches d'échafaudage (embouts en tôle), plinthes
+    yEnd = yB + 0.03
+    y = -G_HALF_OUT + 0.02
+    while y < yEnd - 0.1:
+        w = min(0.24, yEnd - y)
+        back = G_BACK_OUT if y + w <= G_HALF_OUT + 0.001 else dE + 0.05
+        cbox(G_MOUTH - 0.02, back, y, y + w - 0.012, HC, HC + 0.045, rngc2.choice(("Planche_Echaf", "Planche_Echaf", "Bois_Vieux")))
+        cbox(G_MOUTH - 0.03, G_MOUTH - 0.02, y, y + w - 0.012, HC, HC + 0.045, "Metal")
+        y += w
+    cbox(G_MOUTH - 0.04, G_MOUTH, -G_HALF_OUT, yEnd + 0.02, HC + 0.045, HC + 0.2, "Planche_Echaf")
+    cbox(G_MOUTH, G_BACK_OUT, -G_HALF_OUT, -G_HALF_OUT + 0.03, HC + 0.045, HC + 0.2, "Planche_Echaf")
+    cbox(G_MOUTH, dE + 0.05, yEnd - 0.01, yEnd + 0.02, HC + 0.045, HC + 0.2, "Planche_Echaf")
+    # Contreplaqué : seulement les faces des flancs tournées vers le terrain (une plaque plus vieille, grise),
+    # chant visible, vis
+    for sy in (-1, 1):
+        cbox(G_MOUTH - 0.018, G_MOUTH, sy * (G_HALF + 0.018), sy * G_HALF_OUT, 0.004, HC - 0.06,
+             "Contreplaque" if sy * s > 0 else "Contreplaque_Gris")
+        cbox(G_MOUTH - 0.022, G_MOUTH - 0.018, sy * (G_HALF + 0.018), sy * (G_HALF + 0.034), 0.004, HC - 0.06, "Contreplaque_Chant")
+        for zz in (0.3, 1.1, 1.9):                                                                                # vis
+            for yy in (G_HALF + 0.1, G_HALF_OUT - 0.1):
+                cbox(G_MOUTH - 0.022, G_MOUTH - 0.018, sy * yy - 0.012, sy * yy + 0.012, zz, zz + 0.024, "Metal")
+    # Marquages à la bombe sur les faces vers le terrain : croix et numéro de lot
+    for sy in (-1, 1):
+        yc = sy * (G_HALF_OUT + G_HALF) / 2
+        mat = "Tag_Orange" if sy > 0 else "Tag_Bleu"
+        for a_ in (1, -1):
+            pts = [(yc - 0.22, 1.05 + a_ * -0.22), (yc - 0.17, 1.05 + a_ * -0.22), (yc + 0.22, 1.05 + a_ * 0.22), (yc + 0.17, 1.05 + a_ * 0.22)]
+            cg.prism([Vector((s * (G_MOUTH - 0.019), py, pz)) for py, pz in pts], (-s * 0.003, 0, 0), mat)
+    # Sur le plateau : sacs de ciment, seau, pile de contreplaqué, rubalise sur le garde-corps
+    for k_ in range(3):
+        c = Vector((s * rngc2.uniform(9.2, 10.0), rngc2.uniform(-2.2, 2.2), HC + 0.045))
+        cg.box(c + Vector((-0.2, -0.13, 0.0)), c + Vector((0.2, 0.13, 0.11)), "Sac_Gravats", bevel=0.03)
+    c = Vector((s * 9.7, rngc2.uniform(-1.5, 1.5), HC + 0.045))
+    cg.cyl(c, c + Vector((0, 0, 0.3)), 0.15, "Panneau_Jaune", segs=10, r1=0.17)
+    cbox(9.8, 10.2, -0.6, 0.62, HC + 0.045, HC + 0.17, "Contreplaque", bevel=0.01)
+    for i in range(int((yB + G_HALF_OUT - 0.25) / 0.5)):
+        yy = -G_HALF_OUT + 0.25 + i * 0.5
+        cbox(G_MOUTH + 0.02, G_MOUTH + 0.035, yy, yy + 0.25, HC + 0.88, HC + 0.95, "Barriere_Rouge" if i % 2 == 0 else "Barriere_Blanc")
     cg.finish()
+
+# --------------------------------------------------------------------------------------------------------------
+# Fil nu en travers de la rue, dans le champ de la caméra, avec une paire de baskets pendue par les lacets : tendu
+# entre une barre en fer serrée sur l'échafaudage de la cage gauche et une barre en fer scellée sur la façade du bar
+# --------------------------------------------------------------------------------------------------------------
+fb = Part("Fil_Baskets", c_tu)
+
+
+def isolateur(p):
+    fb.cyl(p - Vector((0, 0, 0.04)), p + Vector((0, 0, 0.04)), 0.035, "Isolateur", segs=8)
+    fb.cyl(p + Vector((0, 0, 0.04)), p + Vector((0, 0, 0.06)), 0.045, "Isolateur", segs=8)
+
+
+def barre_fer_mur(b, side, u, z0, z1, out=0.42):
+    """Fer plat scellé au mur par trois pattes, potence en haut, isolateur au bout ; renvoie le point d'accroche"""
+    for zz in (z0 + 0.05, (z0 + z1) / 2, z1 - 0.05):
+        side_box(fb, b, side, u - 0.012, u + 0.012, zz - 0.012, zz + 0.012, 0.0, 0.08, "Fer")
+        ln = random.Random(f"{zz:.2f}").uniform(0.15, 0.4)
+        side_prism(fb, b, side, [(u - 0.012, zz - 0.012), (u + 0.012, zz - 0.012), (u + 0.004, zz - 0.012 - ln), (u - 0.004, zz - 0.012 - ln)],
+                   0.0, 0.003, "Rouille")
+        anchor(sp(b, side, u, zz, 0.0), f"{b['name']} {side} barre du fil aux baskets")
+    side_box(fb, b, side, u - 0.02, u + 0.02, z0, z1, 0.08, 0.095, "Fer")
+    side_box(fb, b, side, u - 0.012, u + 0.012, z1 - 0.03, z1, 0.08, out, "Fer")
+    fb.tube([sp(b, side, u, z1 - 0.3, 0.09), sp(b, side, u, z1 - 0.03, out * 0.7)], 0.009, "Fer", segs=4)
+    p = sp(b, side, u, z1 + 0.04, out - 0.03)
+    isolateur(p)
+    return p
+
+
+def barre_fer_echafaudage(x, y, z0, z1, arm):
+    """Barre en fer (cornière rouillée) serrée par deux colliers sur un montant d'échafaudage, potence vers la rue"""
+    fb.box((x + 0.026, y - 0.02, z0), (x + 0.046, y + 0.02, z1), "Fer")
+    for zz in (z0 + 0.15, z0 + 0.6):
+        fb.box((x - 0.04, y - 0.04, zz - 0.03), (x + 0.06, y + 0.04, zz + 0.03), "Collier")
+    tip = Vector((x + arm[0], y + arm[1], z1 - 0.02))
+    fb.tube([Vector((x + 0.036, y, z1 - 0.02)), tip], 0.012, "Fer", segs=4)
+    fb.tube([Vector((x + 0.036, y, z1 - 0.35)), Vector((x, y, z1 - 0.02)).lerp(tip, 0.6)], 0.008, "Fer", segs=4)
+    p = tip + Vector((0, 0, 0.06))
+    isolateur(p)
+    return p
+
+
+def obox(part, M, mn, mx, mat):
+    """Pavé dans un repère local M (local -> monde), pour les objets penchés"""
+    base = [M @ Vector((mn[0], mn[1], mn[2])), M @ Vector((mx[0], mn[1], mn[2])), M @ Vector((mx[0], mx[1], mn[2])),
+            M @ Vector((mn[0], mx[1], mn[2]))]
+    part.prism(base, M.to_3x3() @ Vector((0, 0, mx[2] - mn[2])), mat)
+
+
+def sneaker(M, k=1.3):
+    """Basket montante dans son repère : X = longueur (pointe en +X), Z = hauteur, semelle en z = 0"""
+    L, W = 0.3 * k, 0.11 * k
+    obox(fb, M, (0.0, -W / 2, 0.0), (L, W / 2, 0.035 * k), "Semelle")
+    obox(fb, M, (0.5 * L, -0.45 * W, 0.035 * k), (0.97 * L, 0.45 * W, 0.075 * k), "Basket_Blanc")       # avant bas
+    obox(fb, M, (0.03 * L, -0.48 * W, 0.035 * k), (0.6 * L, 0.48 * W, 0.13 * k), "Basket_Blanc")        # tige
+    obox(fb, M, (0.08 * L, -0.3 * W, 0.13 * k), (0.32 * L, 0.3 * W, 0.135 * k), "Gaine")                 # ouverture
+    for sy in (-1, 1):                                                                                   # virgule rouge
+        y0 = sy * 0.48 * W
+        obox(fb, M, (0.2 * L, min(y0, y0 + sy * 0.006), 0.05 * k), (0.75 * L, max(y0, y0 + sy * 0.006), 0.075 * k), "Basket_Rouge")
+    obox(fb, M, (0.0, -0.3 * W, 0.035 * k), (0.03 * L, 0.3 * W, 0.11 * k), "Basket_Rouge")            # talon
+    return M @ Vector((0.2 * L, 0.0, 0.13 * k))                                                         # col (lacets)
+
+
+def baskets(hook):
+    """Paire de baskets pendue par les lacets noués sur le fil, pointes en bas, un peu tournées l'une de l'autre
+    (un peu plus grandes que nature : la caméra est loin)"""
+    for k, (dy, yaw, tilt, drop) in enumerate(((-0.08, 0.35, 1.25, 0.34), (0.09, -0.5, 1.4, 0.42))):
+        R = Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(tilt, 4, "Y")       # pointe vers le bas
+        col = hook + Vector((0.03 * k, dy, -drop))
+        M = Matrix.Translation(col) @ R @ Matrix.Translation((-0.2 * 0.3 * 1.3, 0.0, -0.13 * 1.3))
+        top = sneaker(M)
+        fb.tube([hook, hook.lerp(top, 0.5) + Vector((0.01, 0, 0.02)), top], 0.005, "Basket_Blanc", segs=3)
+
+
+bar = B["Bar_Droite"]
+u_bar = min(side_len(bar, "+x") - 0.35, 6.75)
+pa = barre_fer_echafaudage(G_MOUTH + 0.04, -G_HALF_OUT + 0.05, HC + 0.7, HC + 1.65, (-0.45, -0.05))   # vers la rue : le fil passe devant le figuier
+pb = barre_fer_mur(bar, "+x", u_bar, 2.6, min(bar["eave"] - 0.3, 3.4))
+wire = catenary(pa, pb, 0.55, n=28)
+fb.tube(wire, 0.009, "Fil", segs=4)
+for p, q in ((wire[0], wire[1]), (wire[-1], wire[-2])):          # ligature autour de l'isolateur, tendeur côté échafaudage
+    fb.cyl(p, p.lerp(q, 0.4), 0.016, "Fil", segs=4)
+fb.cyl(wire[1], wire[2], 0.02, "Metal", segs=6)
+baskets(wire[15])
+fb.finish()
 
 # --------------------------------------------------------------------------------------------------------------
 # Mobilier : poubelles
 # --------------------------------------------------------------------------------------------------------------
 c_mob = ensure_collection("Mobilier", work)
 mob = Part("Poubelles", c_mob)
-for cx, cy, lid in ((7.3, -10.5, "Poubelle_Vert"), (7.3, -11.3, "Poubelle_Jaune"), (-6.9, 7.6, "Poubelle_Vert"), (6.95, 9.0, "Poubelle_Vert")):
-    z0 = ground_z(cx, cy)
-    mob.box((cx - 0.3, cy - 0.33, z0 + 0.1), (cx + 0.3, cy + 0.33, z0 + 1.0), "Poubelle_Vert")
-    mob.box((cx - 0.34, cy - 0.37, z0 + 1.0), (cx + 0.34, cy + 0.37, z0 + 1.08), lid)
-    for sy in (-0.25, 0.25):
-        mob.cyl((cx + 0.3, cy + sy, z0 + 0.1), (cx + 0.36, cy + sy, z0 + 0.1), 0.1, "Caoutchouc", segs=8)
+rngp = random.Random("poubelles")
+
+
+def loft(part, M, r0, z0, r1, z1, mat, cap_top=None):
+    """Tronc de pyramide dans le repère M : rectangle r0 = (x0, x1, y0, y1) à z0 vers r1 à z1"""
+    va = [part.v(M @ Vector((x, y, z0))) for x, y in ((r0[0], r0[2]), (r0[1], r0[2]), (r0[1], r0[3]), (r0[0], r0[3]))]
+    vb = [part.v(M @ Vector((x, y, z1))) for x, y in ((r1[0], r1[2]), (r1[1], r1[2]), (r1[1], r1[3]), (r1[0], r1[3]))]
+    part.face(list(reversed(va)), mat)
+    for i in range(4):
+        j = (i + 1) % 4
+        part.face([va[i], va[j], vb[j], vb[i]], mat)
+    part.face(vb, cap_top or mat)
+
+
+class Bac:
+    """Corps d'une poubelle dans son repère M (x : largeur, y : vers l'arrière = charnière et roues, z : haut),
+    évasé de (xb, yb) à zb vers (xt, yt) à zt ; front / side(sx) : points de ses faces, pour y coller des choses"""
+
+    def __init__(self, M, xb, yb, zb, xt, yt, zt):
+        self.M, self.xb, self.yb, self.zb, self.xt, self.yt, self.zt = M, xb, yb, zb, xt, yt, zt
+
+    def k(self, z):
+        return max(0.0, min(1.0, (z - self.zb) / (self.zt - self.zb)))
+
+    def front(self, s, z):
+        return self.M @ Vector((s, -(self.yb + (self.yt - self.yb) * self.k(z)) - 0.002, z))
+
+    def side(self, sx):
+        return lambda s, z: self.M @ Vector((sx * (self.xb + (self.xt - self.xb) * self.k(z) + 0.002), s, z))
+
+    def out(self, v):
+        return (self.M.to_3x3() @ Vector(v)).normalized()
+
+
+def colle(pt, out, s0, z0, s1, z1, w, mat, lift=0.0):
+    """Bande collée sur une face (coulure, tag, autocollant) de (s0, z0) à (s1, z1), largeur w"""
+    a, b = Vector((s0, z0)), Vector((s1, z1))
+    if (b - a).length < 1e-4:
+        return
+    n2 = Vector((-(b - a).y, (b - a).x)).normalized() * (w / 2)
+    mob.prism([pt(q.x, q.y) + out * lift for q in (a - n2, b - n2, b + n2, a + n2)], out * 0.003, mat)
+
+
+def salir(b, rng, big=False):
+    """Coulures sous le rebord, boue en bas, un tag griffonné sur un flanc, un autocollant"""
+    of = b.out((0, -1, 0))
+    for _ in range(rng.randint(2, 5)):
+        s = rng.uniform(-b.xt + 0.05, b.xt - 0.05)
+        colle(b.front, of, s, b.zt - 0.03, s + rng.uniform(-0.02, 0.02), b.zt - rng.uniform(0.15, 0.45), rng.uniform(0.02, 0.05), "Crasse")
+    colle(b.front, of, -b.xb + 0.01, b.zb + 0.06, b.xb - 0.01, b.zb + 0.06, 0.12, "Crasse", lift=0.003)
+    for sx in (-1, 1):
+        colle(b.side(sx), b.out((sx, 0, 0)), -b.yb + 0.01, b.zb + 0.05, b.yb - 0.01, b.zb + 0.05, 0.1, "Crasse")
+    sx = rng.choice((-1, 1))
+    mat = rng.choice(("Tag_Noir", "Tag_Rose", "Tag_Bleu", "Tag_Noir"))
+    y0, z0, span = rng.uniform(-b.yb + 0.05, 0.0), rng.uniform(b.zb + 0.3, b.zt - 0.4), (0.45 if big else 0.3)
+    pts = [(min(b.yb - 0.03, y0 + rng.uniform(0, span)), z0 + rng.uniform(0, 0.3)) for _ in range(5)]
+    for p, q in zip(pts, pts[1:]):
+        colle(b.side(sx), b.out((sx, 0, 0)), p[0], p[1], q[0], q[1], 0.025, mat, lift=0.003)
+    s, z = rng.uniform(-b.xt + 0.12, b.xt - 0.25), rng.uniform(b.zt - 0.4, b.zt - 0.15)
+    colle(b.front, of, s, z, s + 0.12, z, 0.09, rng.choice(("Autocollant", "Couvercle_Jaune")), lift=0.006)
+
+
+def sac(p, r, rng, mat=None):
+    """Sac poubelle posé (pied en p), nœud et oreilles"""
+    mat = mat or rng.choice(("Sac_Poubelle", "Sac_Poubelle", "Sac_Poubelle", "Sac_Bleu"))
+    c = Vector(p) + Vector((0, 0, r * 0.75))
+    mob.blob(c, r, mat, sub=2, jitter=0.28, squash=(1.0, rng.uniform(0.8, 1.0), 0.8), seed=rng.random() * 9, smooth=True)
+    top = c + Vector((rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), r * 0.72))
+    mob.cyl(top - Vector((0, 0, 0.04)), top + Vector((0, 0, 0.05)), 0.03, mat, segs=5, r1=0.015)
+    for a in (-1, 1):
+        mob.blob(top + Vector((0.045 * a, 0.02 * a, 0.06)), 0.035, mat, sub=1, jitter=0.2, squash=(1.4, 0.6, 0.6), seed=rng.random() * 9)
+
+
+def bac240(c, yaw, body, lid, open_, rng, roll=0.0, trash=True):
+    """Bac roulant 240 l : corps évasé, rebord, roues, poignée, couvercle à charnière (open_ en radians)"""
+    M = Matrix.Translation(c) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Rotation(roll, 4, "Y")
+    P = lambda x, y, z: M @ Vector((x, y, z))
+    b = Bac(M, 0.23, 0.27, 0.05, 0.29, 0.33, 0.95)
+    loft(mob, M, (-0.23, 0.23, -0.27, 0.30), 0.05, (-0.29, 0.29, -0.33, 0.36), 0.95, body, "Fond_Bac")
+    for mn, mx in (((-0.3, -0.345, 0.92), (0.3, -0.31, 0.99)), ((-0.3, 0.33, 0.92), (0.3, 0.375, 0.99)),
+                   ((-0.305, -0.345, 0.92), (-0.27, 0.375, 0.99)), ((0.27, -0.345, 0.92), (0.305, 0.375, 0.99))):
+        obx(mob, M, mn, mx, body)
+    obx(mob, M, (-0.21, -0.25, 0.0), (0.21, 0.25, 0.05), body)
+    for sx in (-1, 1):
+        mob.cyl(P(sx * 0.24, 0.3, 0.1), P(sx * 0.3, 0.3, 0.1), 0.1, "Caoutchouc", segs=10)
+        obx(mob, M, (sx * 0.25 - 0.02, 0.36, 0.9), (sx * 0.25 + 0.02, 0.44, 0.95), body)
+    mob.cyl(P(-0.24, 0.3, 0.1), P(0.24, 0.3, 0.1), 0.015, "Metal", segs=5)
+    mob.cyl(P(-0.25, 0.43, 0.93), P(0.25, 0.43, 0.93), 0.022, body, segs=6)
+    L = M @ Matrix.Translation((0, 0.38, 0.99)) @ Matrix.Rotation(-open_, 4, "X")
+    obx(mob, L, (-0.315, -0.75, 0.0), (0.315, 0.0, 0.035), lid)
+    obx(mob, L, (-0.315, -0.75, -0.05), (0.315, -0.725, 0.0), lid)
+    obx(mob, L, (-0.08, -0.77, -0.02), (0.08, -0.75, 0.025), lid)
+    salir(b, rng)
+    if trash and open_ > 0.12:
+        sac(P(0.03, -0.02, 0.78), 0.26, rng)
+        if open_ > 0.6:
+            sac(P(-0.1, 0.08, 0.98), 0.2, rng)
+            obx(mob, M @ Matrix.Translation((0.14, -0.12, 0.7)) @ Matrix.Rotation(0.35, 4, "Y"), (-0.02, -0.18, 0.0), (0.02, 0.18, 0.55), "Carton")
+
+
+def bac660(c, yaw, body, lid, opens, rng, plein=False):
+    """Conteneur 660 l à quatre roues : deux couvercles (opens), tourillons, poignées, châssis ; plein : bourré de
+    sacs en tas qui soulèvent les couvercles"""
+    M = Matrix.Translation(c) @ Matrix.Rotation(yaw, 4, "Z")
+    P = lambda x, y, z: M @ Vector((x, y, z))
+    b = Bac(M, 0.58, 0.34, 0.2, 0.63, 0.39, 1.1)
+    loft(mob, M, (-0.58, 0.58, -0.34, 0.36), 0.2, (-0.63, 0.63, -0.39, 0.41), 1.1, body, "Fond_Bac")
+    for mn, mx in (((-0.645, -0.405, 1.07), (0.645, -0.37, 1.14)), ((-0.645, 0.39, 1.07), (0.645, 0.425, 1.14)),
+                   ((-0.645, -0.405, 1.07), (-0.61, 0.425, 1.14)), ((0.61, -0.405, 1.07), (0.645, 0.425, 1.14))):
+        obx(mob, M, mn, mx, body)
+    obx(mob, M, (-0.6, -0.36, 0.13), (0.6, 0.36, 0.2), "Metal")
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            obx(mob, M, (sx * 0.5 - 0.04, sy * 0.27 - 0.04, 0.08), (sx * 0.5 + 0.04, sy * 0.27 + 0.04, 0.13), "Metal")
+            mob.cyl(P(sx * 0.5 - 0.025, sy * 0.27, 0.075), P(sx * 0.5 + 0.025, sy * 0.27, 0.075), 0.075, "Caoutchouc", segs=8)
+        mob.cyl(P(sx * 0.62, 0.0, 0.95), P(sx * 0.7, 0.0, 0.95), 0.05, "Metal", segs=8)
+        mob.cyl(P(sx * 0.2, -0.44, 1.0), P(sx * 0.42, -0.44, 1.0), 0.02, body, segs=6)
+        for x in (0.2, 0.42):
+            obx(mob, M, (sx * x - 0.015, -0.44, 0.98), (sx * x + 0.015, -0.38, 1.02), body)
+    mob.cyl(P(-0.55, 0.47, 1.05), P(0.55, 0.47, 1.05), 0.022, body, segs=6)
+    for x in (-0.5, 0.5):
+        obx(mob, M, (x - 0.015, 0.4, 1.03), (x + 0.015, 0.47, 1.07), body)
+    for i, x0 in enumerate((-0.645, 0.0)):
+        L = M @ Matrix.Translation((0, 0.43, 1.14)) @ Matrix.Rotation(-opens[i], 4, "X")
+        obx(mob, L, (x0 + 0.005, -0.86, 0.0), (x0 + 0.64, 0.0, 0.04), lid)
+        obx(mob, L, (x0 + 0.005, -0.86, -0.05), (x0 + 0.64, -0.835, 0.0), lid)
+        if opens[i] > 0.15:
+            xs = x0 + 0.32
+            sac(P(xs, 0.0, 0.88), 0.27, rng)
+            if opens[i] > 0.6:
+                sac(P(xs + 0.1, 0.1, 1.05), 0.22, rng)
+    if plein:
+        for k in range(8):
+            sac(P(rng.uniform(-0.45, 0.45), rng.uniform(-0.25, 0.25), 0.95 + 0.12 * (k // 3)), rng.uniform(0.2, 0.28), rng)
+    salir(b, rng, big=True)
+
+
+def carton(p, yaw, rng, plat=False):
+    M = Matrix.Translation(p) @ Matrix.Rotation(yaw, 4, "Z")
+    if plat:
+        obx(mob, M, (-0.35, -0.25, 0.0), (0.35, 0.25, 0.012), "Carton")
+        return
+    s_ = rng.uniform(0.3, 0.45)
+    obx(mob, M, (-s_ / 2, -s_ / 2, 0.0), (s_ / 2, s_ / 2, s_ * 0.8), "Carton")
+    for a in (-1, 1):
+        F = M @ Matrix.Translation((a * s_ / 2, 0, s_ * 0.8)) @ Matrix.Rotation(a * rng.uniform(0.3, 1.2), 4, "Y")
+        obx(mob, F, (-0.005, -s_ / 2, 0.0), (0.005, s_ / 2, s_ * 0.45), "Carton")
+
+
+def flaque(p, r, rng):
+    pts = [Vector(p) + Vector((math.cos(a) * r * rng.uniform(0.6, 1.1), math.sin(a) * r * rng.uniform(0.6, 1.1), 0.002))
+           for a in (2 * math.pi * k / 9 for k in range(9))]
+    mob.prism(pts, (0, 0, 0.002), "Flaque")
+
+
+def gz(x, y, dz=0.0):
+    return Vector((x, y, ground_z(x, y) + dz))
+
+
+# Coin en bas à droite, au pied de l'échafaudage prolongé : conteneur qui déborde, bac ouvert, bac renversé, sacs
+bac660(gz(-9.17, 5.95), math.pi / 2, "Bac_Gris", "Couvercle_Jaune", (0.3, 1.62), rngp)
+bac240(gz(-9.35, 4.75), math.pi / 2, "Bac_Vert", "Bac_Vert", 1.95, rngp)
+bac240(gz(-9.95, 3.3, 0.27), 0.0, "Bac_Vert", "Couvercle_Jaune", 0.5, rngp, roll=math.pi / 2)
+for x, y, r in ((-8.95, 3.12, 0.2), (-9.05, 4.15, 0.23), (-9.55, 4.12, 0.2), (-9.0, 6.85, 0.26), (-9.4, 6.95, 0.22), (-8.9, 7.25, 0.18)):
+    sac(gz(x, y), r, rngp)
+flaque(gz(-9.0, 6.6), 0.4, rngp)
+carton(gz(-9.3, 7.3), 0.4, rngp, plat=True)
+carton(gz(-9.6, 7.0), -0.3, rngp)
+# À gauche, entre le bout de l'échafaudage et la descente d'eau du bar : conteneur bourré de sacs, sacs au pied
+bac660(gz(9.8, 3.4), -math.pi / 2, "Bac_Vert", "Bac_Vert", (1.5, 0.55), rngp, plein=True)
+for x, y, r in ((9.15, 3.0, 0.24), (9.1, 3.55, 0.2), (9.25, 3.95, 0.26), (9.05, 4.3, 0.18)):
+    sac(gz(x, y), r, rngp)
+carton(gz(9.3, 2.85), 0.3, rngp)
+flaque(gz(9.2, 3.7), 0.35, rngp)
+# Plus haut dans la rue et en bas à gauche
+bac240(gz(7.3, -10.5), -math.pi / 2, "Bac_Vert", "Bac_Vert", 0.0, rngp)
+bac240(gz(7.3, -11.3), -math.pi / 2 + 0.15, "Bac_Vert", "Couvercle_Jaune", 0.3, rngp)
+sac(gz(6.8, -10.9), 0.22, rngp)
+bac240(gz(6.95, 9.0), -math.pi / 2 + 0.2, "Bac_Gris", "Bac_Vert", 0.0, rngp)
 mob.finish()
 
 # --------------------------------------------------------------------------------------------------------------
+# Vérifications : câbles qui ne s'accrochent à rien, puis rapport dans le texte « Impasse_rapport » du .blend
+# --------------------------------------------------------------------------------------------------------------
+dg = bpy.context.evaluated_depsgraph_get()
+trees = [BVHTree.FromObject(o, dg) for o in all_objects(work)
+         if o.type == "MESH" and o.get("repere") is None and o.name != "Cables" and len(o.data.polygons)]
+for p, label in ANCHORS:
+    dist = min((t.find_nearest(p)[3] for t in trees if t.find_nearest(p)[0] is not None), default=99.0)
+    if dist > 0.06:
+        report(f"Câble dans le vide : {label} (à {dist:.2f} m du mur le plus proche)")
+txt = bpy.data.texts.get("Impasse_rapport") or bpy.data.texts.new("Impasse_rapport")
+txt.clear()
+txt.write("Rapport de build_impasse.py\n\n" + ("\n".join(REPORT) if REPORT else "Rien à signaler.") + "\n")
 print("[build_impasse] objets :", len(all_objects(work)), "faces :",
-      sum(len(o.data.polygons) for o in all_objects(work) if o.type == "MESH"))
+      sum(len(o.data.polygons) for o in all_objects(work) if o.type == "MESH"),
+      "(hors champ :", sum(len(o.data.polygons) for o in all_objects(c_hors) if o.type == "MESH"), "faces)")
+print(f"[build_impasse] {len(REPORT)} avertissement(s), {len(ANCHORS)} accroches de câbles vérifiées")
 bpy.ops.wm.save_mainfile()

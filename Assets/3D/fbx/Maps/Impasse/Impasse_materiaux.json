@@ -19,11 +19,47 @@
    "emission": 0.0
   },
   {
+   "name": "Autocollant",
+   "color": [
+    0.93,
+    0.93,
+    0.9
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bac_Gris",
+   "color": [
+    0.3,
+    0.31,
+    0.31
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bac_Vert",
+   "color": [
+    0.13,
+    0.26,
+    0.17
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Bache",
    "color": [
     0.84,
     0.86,
     0.88
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Bache_Noire",
+   "color": [
+    0.06,
+    0.07,
+    0.09
    ],
    "emission": 0.0
   },
@@ -42,6 +78,24 @@
     0.82,
     0.14,
     0.11
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Basket_Blanc",
+   "color": [
+    0.92,
+    0.92,
+    0.9
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Basket_Rouge",
+   "color": [
+    0.75,
+    0.12,
+    0.12
    ],
    "emission": 0.0
   },
@@ -73,24 +127,6 @@
    "emission": 0.0
   },
   {
-   "name": "Beton_Rue",
-   "color": [
-    0.55,
-    0.54,
-    0.5
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Beton_Terrain",
-   "color": [
-    0.59,
-    0.58,
-    0.54
-   ],
-   "emission": 0.0
-  },
-  {
    "name": "Bois_Sombre",
    "color": [
     0.25,
@@ -118,11 +154,83 @@
    "emission": 0.0
   },
   {
+   "name": "Brique",
+   "color": [
+    0.62,
+    0.33,
+    0.23
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Brique_Sombre",
+   "color": [
+    0.47,
+    0.25,
+    0.18
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Caisson_Enseigne",
+   "color": [
+    0.2,
+    0.21,
+    0.22
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Calcaire",
+   "color": [
+    0.74,
+    0.72,
+    0.66
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Calcaire_Sombre",
+   "color": [
+    0.53,
+    0.51,
+    0.47
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Calcaire_Use",
+   "color": [
+    0.64,
+    0.62,
+    0.57
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Caoutchouc",
    "color": [
     0.08,
     0.08,
     0.08
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Carton",
+   "color": [
+    0.62,
+    0.48,
+    0.32
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Ciment",
+   "color": [
+    0.6,
+    0.6,
+    0.58
    ],
    "emission": 0.0
   },
@@ -145,6 +253,15 @@
    "emission": 0.0
   },
   {
+   "name": "Collier",
+   "color": [
+    0.36,
+    0.37,
+    0.38
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Cone_Orange",
    "color": [
     0.95,
@@ -154,29 +271,29 @@
    "emission": 0.0
   },
   {
-   "name": "Conteneur",
+   "name": "Contreplaque",
    "color": [
-    0.27,
-    0.38,
+    0.8,
+    0.66,
     0.46
    ],
    "emission": 0.0
   },
   {
-   "name": "Conteneur_Interieur",
+   "name": "Contreplaque_Chant",
    "color": [
-    0.17,
-    0.21,
-    0.24
+    0.55,
+    0.42,
+    0.27
    ],
    "emission": 0.0
   },
   {
-   "name": "Conteneur_Rouille",
+   "name": "Contreplaque_Gris",
    "color": [
-    0.42,
-    0.24,
-    0.13
+    0.58,
+    0.55,
+    0.5
    ],
    "emission": 0.0
   },
@@ -190,11 +307,47 @@
    "emission": 0.0
   },
   {
+   "name": "Couvercle_Jaune",
+   "color": [
+    0.92,
+    0.73,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Crasse",
+   "color": [
+    0.2,
+    0.17,
+    0.13
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Crepi_Ocre",
    "color": [
     0.72,
     0.6,
     0.44
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Crepi_Ocre_Repeint",
+   "color": [
+    0.778,
+    0.67,
+    0.514
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Cuivre",
+   "color": [
+    0.72,
+    0.42,
+    0.22
    ],
    "emission": 0.0
   },
@@ -212,6 +365,15 @@
    "color": [
     0.86,
     0.85,
+    0.8
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Casse",
+   "color": [
+    0.88,
+    0.86,
     0.8
    ],
    "emission": 0.0
@@ -235,6 +397,15 @@
    "emission": 0.0
   },
   {
+   "name": "Enduit_Gris_Repeint",
+   "color": [
+    0.73,
+    0.702,
+    0.634
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Enduit_Rapiece",
    "color": [
     0.85,
@@ -253,11 +424,38 @@
    "emission": 0.0
   },
   {
+   "name": "Enduit_Rose_Passe_Repeint",
+   "color": [
+    0.81,
+    0.702,
+    0.61
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Enduit_Sable",
    "color": [
     0.74,
     0.67,
     0.53
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Enduit_Sable_Repeint",
+   "color": [
+    0.794,
+    0.726,
+    0.586
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fer",
+   "color": [
+    0.19,
+    0.18,
+    0.17
    ],
    "emission": 0.0
   },
@@ -307,6 +505,15 @@
    "emission": 0.0
   },
   {
+   "name": "Fil_Blanc",
+   "color": [
+    0.8,
+    0.8,
+    0.78
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Fissure",
    "color": [
     0.3,
@@ -316,11 +523,56 @@
    "emission": 0.0
   },
   {
+   "name": "Flaque",
+   "color": [
+    0.09,
+    0.09,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fond_Bac",
+   "color": [
+    0.04,
+    0.04,
+    0.04
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Fonte",
    "color": [
     0.22,
     0.22,
     0.23
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Frottement",
+   "color": [
+    0.4,
+    0.38,
+    0.35
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Fut_Bleu",
+   "color": [
+    0.13,
+    0.27,
+    0.52
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gaine",
+   "color": [
+    0.07,
+    0.07,
+    0.07
    ],
    "emission": 0.0
   },
@@ -352,6 +604,33 @@
    "emission": 0.0
   },
   {
+   "name": "Goudron_Gris",
+   "color": [
+    0.345,
+    0.345,
+    0.33
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Goudron_Terrain",
+   "color": [
+    0.39,
+    0.385,
+    0.37
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Goudron_Use",
+   "color": [
+    0.29,
+    0.29,
+    0.28
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Goudron_Vieux",
    "color": [
     0.26,
@@ -359,6 +638,24 @@
     0.26
    ],
    "emission": 0.0
+  },
+  {
+   "name": "Gravillon",
+   "color": [
+    0.66,
+    0.65,
+    0.61
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Halogene",
+   "color": [
+    1.0,
+    0.93,
+    0.78
+   ],
+   "emission": 2.200000047683716
   },
   {
    "name": "Herbe",
@@ -375,6 +672,15 @@
     0.58,
     0.54,
     0.33
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Isolateur",
+   "color": [
+    0.9,
+    0.88,
+    0.82
    ],
    "emission": 0.0
   },
@@ -424,11 +730,74 @@
    "emission": 0.0
   },
   {
+   "name": "Moellon",
+   "color": [
+    0.63,
+    0.57,
+    0.47
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Moellon_Sombre",
+   "color": [
+    0.47,
+    0.42,
+    0.35
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Mortier",
+   "color": [
+    0.76,
+    0.74,
+    0.68
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Mortier_Vieux",
+   "color": [
+    0.5,
+    0.47,
+    0.41
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "PVC",
    "color": [
     0.78,
     0.77,
     0.72
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Palette",
+   "color": [
+    0.74,
+    0.62,
+    0.44
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Palette_Bleue",
+   "color": [
+    0.16,
+    0.34,
+    0.62
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Palette_Grise",
+   "color": [
+    0.55,
+    0.52,
+    0.47
    ],
    "emission": 0.0
   },
@@ -478,33 +847,6 @@
    "emission": 0.0
   },
   {
-   "name": "Pave",
-   "color": [
-    0.5,
-    0.47,
-    0.42
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Pave_Clair",
-   "color": [
-    0.6,
-    0.57,
-    0.51
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Pave_Sombre",
-   "color": [
-    0.4,
-    0.38,
-    0.35
-   ],
-   "emission": 0.0
-  },
-  {
    "name": "Peinture_Ecaillee",
    "color": [
     0.28,
@@ -537,6 +879,15 @@
     0.55,
     0.45,
     0.32
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Planche_Echaf",
+   "color": [
+    0.56,
+    0.45,
+    0.31
    ],
    "emission": 0.0
   },
@@ -577,20 +928,20 @@
    "emission": 0.0
   },
   {
-   "name": "Poubelle_Jaune",
+   "name": "Projecteur",
    "color": [
-    0.9,
-    0.75,
-    0.15
+    0.1,
+    0.1,
+    0.11
    ],
    "emission": 0.0
   },
   {
-   "name": "Poubelle_Vert",
+   "name": "Rallonge",
    "color": [
-    0.2,
-    0.38,
-    0.24
+    0.95,
+    0.45,
+    0.08
    ],
    "emission": 0.0
   },
@@ -600,6 +951,15 @@
     0.47,
     0.49,
     0.5
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Rilsan",
+   "color": [
+    0.9,
+    0.9,
+    0.88
    ],
    "emission": 0.0
   },
@@ -622,11 +982,56 @@
    "emission": 0.0
   },
   {
+   "name": "Sac_Bande",
+   "color": [
+    0.85,
+    0.8,
+    0.18
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Sac_Bleu",
+   "color": [
+    0.18,
+    0.34,
+    0.66
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Sac_Gravats",
+   "color": [
+    0.86,
+    0.85,
+    0.81
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Sac_Poubelle",
+   "color": [
+    0.05,
+    0.05,
+    0.06
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Salissure",
    "color": [
     0.5,
     0.46,
     0.39
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Salpetre",
+   "color": [
+    0.9,
+    0.89,
+    0.84
    ],
    "emission": 0.0
   },
@@ -640,13 +1045,31 @@
    "emission": 0.0
   },
   {
+   "name": "Scotch_Gris",
+   "color": [
+    0.58,
+    0.59,
+    0.6
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Semelle",
+   "color": [
+    0.82,
+    0.79,
+    0.72
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Sodium",
    "color": [
-    1.0,
-    0.62,
-    0.25
+    0.92,
+    0.56,
+    0.22
    ],
-   "emission": 3.0
+   "emission": 1.600000023841858
   },
   {
    "name": "Soubassement",
@@ -663,6 +1086,42 @@
     0.45,
     0.44,
     0.4
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tag_Bleu",
+   "color": [
+    0.12,
+    0.35,
+    0.8
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tag_Noir",
+   "color": [
+    0.06,
+    0.06,
+    0.07
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tag_Orange",
+   "color": [
+    0.96,
+    0.42,
+    0.08
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tag_Rose",
+   "color": [
+    0.9,
+    0.3,
+    0.6
    ],
    "emission": 0.0
   },
@@ -721,6 +1180,15 @@
    "emission": 0.0
   },
   {
+   "name": "Tuile_Courant",
+   "color": [
+    0.4,
+    0.26,
+    0.2
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Tuile_Delavee",
    "color": [
     0.72,
@@ -730,11 +1198,47 @@
    "emission": 0.0
   },
   {
+   "name": "Tuile_Lichen",
+   "color": [
+    0.52,
+    0.5,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tuile_Neuve",
+   "color": [
+    0.8,
+    0.33,
+    0.19
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Tuile_Sombre",
+   "color": [
+    0.46,
+    0.31,
+    0.25
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Tuile_Vieille",
    "color": [
     0.58,
     0.38,
     0.29
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Velux_Cadre",
+   "color": [
+    0.24,
+    0.25,
+    0.27
    ],
    "emission": 0.0
   },
@@ -784,15 +1288,6 @@
    "emission": 0.0
   },
   {
-   "name": "Volet_Gris_Passe",
-   "color": [
-    0.63,
-    0.65,
-    0.63
-   ],
-   "emission": 0.0
-  },
-  {
    "name": "Volet_Roulant",
    "color": [
     0.74,
@@ -816,6 +1311,15 @@
     0.58,
     0.6,
     0.61
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Zinc_Vieux",
+   "color": [
+    0.43,
+    0.45,
+    0.45
    ],
    "emission": 0.0
   }

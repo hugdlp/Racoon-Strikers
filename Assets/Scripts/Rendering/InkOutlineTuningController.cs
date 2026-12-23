@@ -8,8 +8,9 @@ namespace Assets.Scripts.Rendering
 {
     /// <summary>
     /// Réglage de l'encrage en jeu : F7 ouvre le panneau, F8 coupe / rallume l'encrage (comparer avant / après).
-    /// Modifie l'<see cref="InkOutline"/> du Volume de la scène (dans l'éditeur, les modifs restent dans le profil,
-    /// comme les autres réglages) ; sans Volume qui le porte, en crée un global.
+    /// Modifie l'<see cref="InkOutline"/> du Volume de la scène (dans l'éditeur, les modifs du panneau restent dans le
+    /// profil, comme les autres réglages ; la coupure par F8, elle, est rendue en quittant le jeu) ; sans Volume qui le
+    /// porte, en crée un global.
     /// Créé automatiquement au lancement s'il n'est pas dans la scène.
     /// </summary>
     public class InkOutlineTuningController : MonoBehaviour
@@ -22,6 +23,7 @@ namespace Assets.Scripts.Rendering
         private InkOutline _settings;
         private VolumeProfile _profile;
         private float _intensityBeforeOff = 1f;
+        private bool _cutByToggle;          // encrage coupé par F8 : rallumé en quittant le jeu
         private bool _visible;
         private Vector2 _scroll;
         private GUIStyle _titleStyle, _hintStyle, _sectionStyle;
@@ -70,6 +72,13 @@ namespace Assets.Scripts.Rendering
             v.sharedProfile = _profile;
         }
 
+        void OnDestroy()
+        {
+            // F8 sert à comparer : ne pas laisser le profil sans encrage après la partie
+            if (_cutByToggle && _settings != null && _settings.intensity.value <= 0f)
+                Set(_settings.intensity, Mathf.Max(_intensityBeforeOff, 0.05f));
+        }
+
         void Update()
         {
             var keyboard = Keyboard.current;
@@ -83,6 +92,7 @@ namespace Assets.Scripts.Rendering
             if (_settings == null) FindSettings();
             bool on = _settings.intensity.value > 0f;
             if (on) _intensityBeforeOff = _settings.intensity.value;
+            _cutByToggle = on;
             Set(_settings.intensity, on ? 0f : Mathf.Max(_intensityBeforeOff, 0.05f));
             ShowToast(on ? "Encrage coupé" : "Encrage actif");
         }

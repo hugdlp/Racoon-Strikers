@@ -69,7 +69,8 @@ Règles tirées des remarques de Hugo et de ses photos de repérage (`ref/`). Un
 - Matériel crédible : barrières de chantier, tôles sur les tranchées, sacs de gravats, tuyaux orange.
 
 ## Végétation
-- Peu, mais vivante : **figuier** dans les cours, **lierre** et plantes qui débordent du haut des murs, herbes folles au pied des murs et dans les fissures.
+- Peu, mais vivante : **vieil olivier** dans la cour, **lierre** et plantes qui débordent du haut des murs, herbes folles au pied des murs et dans les fissures.
+- **La cour du papé** : quartier pauvre, pas une résidence. Un chemin en terre, du gravier pelé, des herbes, l'olivier et une chaise en plastique laissée là. Pas de potager, de pots ni de mobilier : c'est le vide qui raconte.
 
 ## Éclairage
 - Sobre et rare : **pas de lanternes**, des lampadaires « bien pourris » (rouillés, penchés, vasque cassée).

@@ -37,8 +37,11 @@ namespace Assets.Scripts.Rendering
         [Tooltip("Écart de normales qui fait un trait (plis, arêtes). Plus bas = plus de traits")]
         public ClampedFloatParameter normalThreshold = new ClampedFloatParameter(0.55f, 0.05f, 2f);
 
+        [Tooltip("Longueur minimale d'un trait (pixels, en 1080p) : les contours plus courts sont effacés (miettes, pointillés). 1 = tout garder")]
+        public ClampedFloatParameter minLength = new ClampedFloatParameter(16f, 1f, 32f);
+
         [Header("Style")]
-        [Tooltip("Irrégularité du trait (épaisseur et encre qui varient le long du trait, fixées dans le monde)")]
+        [Tooltip("Irrégularité du trait (épaisseur qui varie le long du trait, fixée dans le monde)")]
         public ClampedFloatParameter irregularity = new ClampedFloatParameter(0.4f, 0f, 1f);
         [Tooltip("Taille des variations du trait (variations par mètre)")]
         public ClampedFloatParameter irregularityScale = new ClampedFloatParameter(1.5f, 0.1f, 10f);

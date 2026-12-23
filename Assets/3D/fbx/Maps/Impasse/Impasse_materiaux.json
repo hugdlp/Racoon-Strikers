@@ -361,6 +361,24 @@
    "emission": 0.0
   },
   {
+   "name": "Ecorce_Creux",
+   "color": [
+    0.07,
+    0.06,
+    0.05
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Ecorce_Olivier",
+   "color": [
+    0.47,
+    0.43,
+    0.37
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Encadrement",
    "color": [
     0.86,
@@ -464,33 +482,6 @@
    "color": [
     0.1,
     0.1,
-    0.1
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Feuillage",
-   "color": [
-    0.22,
-    0.33,
-    0.14
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Feuillage_Clair",
-   "color": [
-    0.33,
-    0.43,
-    0.19
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Feuillage_Sombre",
-   "color": [
-    0.14,
-    0.23,
     0.1
    ],
    "emission": 0.0
@@ -640,6 +631,51 @@
    "emission": 0.0
   },
   {
+   "name": "Gravier",
+   "color": [
+    0.67,
+    0.64,
+    0.57
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gravier_Clair",
+   "color": [
+    0.8,
+    0.77,
+    0.7
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gravier_Fond",
+   "color": [
+    0.55,
+    0.52,
+    0.46
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gravier_Ocre",
+   "color": [
+    0.68,
+    0.57,
+    0.43
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Gravier_Sombre",
+   "color": [
+    0.48,
+    0.46,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Gravillon",
    "color": [
     0.66,
@@ -703,6 +739,42 @@
    "emission": 0.0
   },
   {
+   "name": "Lierre_Clair",
+   "color": [
+    0.31,
+    0.44,
+    0.18
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Lierre_Ombre",
+   "color": [
+    0.06,
+    0.1,
+    0.06
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Lierre_Sombre",
+   "color": [
+    0.1,
+    0.19,
+    0.1
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Lierre_Tige",
+   "color": [
+    0.33,
+    0.26,
+    0.19
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Menuiserie",
    "color": [
     0.8,
@@ -762,6 +834,51 @@
     0.5,
     0.47,
     0.41
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Olivier",
+   "color": [
+    0.42,
+    0.5,
+    0.3
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Olivier_Clair",
+   "color": [
+    0.56,
+    0.62,
+    0.42
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Olivier_Ombre",
+   "color": [
+    0.29,
+    0.36,
+    0.2
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Olivier_Revers",
+   "color": [
+    0.6,
+    0.64,
+    0.53
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Olivier_Sombre",
+   "color": [
+    0.32,
+    0.4,
+    0.23
    ],
    "emission": 0.0
   },
@@ -906,6 +1023,15 @@
     0.15,
     0.15,
     0.16
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Plastique_Jauni",
+   "color": [
+    0.8,
+    0.76,
+    0.62
    ],
    "emission": 0.0
   },
@@ -1135,20 +1261,29 @@
    "emission": 0.0
   },
   {
+   "name": "Terre_Battue",
+   "color": [
+    0.56,
+    0.45,
+    0.33
+   ],
+   "emission": 0.0
+  },
+  {
+   "name": "Terre_Sombre",
+   "color": [
+    0.33,
+    0.25,
+    0.18
+   ],
+   "emission": 0.0
+  },
+  {
    "name": "Toit_Plat",
    "color": [
     0.5,
     0.5,
     0.48
-   ],
-   "emission": 0.0
-  },
-  {
-   "name": "Tronc",
-   "color": [
-    0.45,
-    0.43,
-    0.38
    ],
    "emission": 0.0
   },

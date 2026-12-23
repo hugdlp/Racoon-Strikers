@@ -1,5 +1,6 @@
 using Assets.Scripts.Rendering;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -14,6 +15,7 @@ namespace Assets.Scripts.EditorTools
     public static class InkOutlineSetup
     {
         private const string SettingsFolder = "Assets/Settings";
+        private const string ScenePath = "Assets/Scenes/SampleScene.unity";
         private const string SceneProfilePath = SettingsFolder + "/SampleSceneProfile.asset";
 
         [MenuItem("Raccoon Strikers/Installer l'encrage (contour comics)", priority = 26)]
@@ -44,10 +46,36 @@ namespace Assets.Scripts.EditorTools
                 Debug.Log($"Encrage : réglages ajoutés à {SceneProfilePath}");
             }
 
+            EnableAntialiasing();
             AssetDatabase.SaveAssets();
         }
 
-        public static void InstallBatch() => Install();
+        /// <summary>Idem + anticrénelage de la caméra de la scène de jeu (scène ouverte et enregistrée)</summary>
+        public static void InstallBatch()
+        {
+            Install();
+            var scene = EditorSceneManager.OpenScene(ScenePath);
+            if (EnableAntialiasing()) EditorSceneManager.SaveScene(scene);
+        }
+
+        /// <summary>
+        /// SMAA sur la caméra principale : le trait est net au pixel près, le SMAA lisse ses marches d'escalier sans
+        /// l'étaler (le FXAA et le TAA le rendent flou). Vrai si la caméra a changé.
+        /// </summary>
+        private static bool EnableAntialiasing()
+        {
+            var camera = Camera.main;
+            if (camera == null) return false;
+            var data = camera.GetUniversalAdditionalCameraData();
+            if (data.antialiasing == AntialiasingMode.SubpixelMorphologicalAntiAliasing) return false;
+            Undo.RecordObject(data, "Anticrénelage de l'encrage");
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.antialiasingQuality = AntialiasingQuality.High;
+            EditorUtility.SetDirty(data);
+            EditorSceneManager.MarkSceneDirty(camera.gameObject.scene);
+            Debug.Log("Encrage : SMAA activé sur la caméra de la scène");
+            return true;
+        }
 
         private static void AddFeature(UniversalRendererData data, Shader shader)
         {

@@ -21,7 +21,7 @@ Ce que fait le script :
     toutes les teintes, lichen, tuiles neuves des réparations, châssis de toit, bâche tenue par des sacs de gravats) ;
   - le sol : goudron usé et rafistolé sur toute la largeur (rapiéçages rectangulaires d'âges différents, tranchées,
     regards, fissures), bordures en calcaire le long des murs en caniveau (cf. docs/DA/Bible_DA.md) ;
-  - la végétation à la place des boules du brouillon (figuier de la cour, lierre sur le mur, herbes folles) ;
+  - la végétation à la place des boules du brouillon (cour du papé : olivier, gravier, chaise ; lierre sur les murs, herbes folles) ;
   - les cages : conteneurs de chantier ouverts, calés sur les buts de la référence ; les blocs couvrent exactement
     les murs de la référence (hauteur 0.5).
   - pas de texture : des matériaux unis nommés, pour s'y retrouver et texturer plus tard.
@@ -110,6 +110,16 @@ PALETTE.update({
     "Sac_Poubelle": (0.05, 0.05, 0.06), "Sac_Bleu": (0.18, 0.34, 0.66), "Carton": (0.62, 0.48, 0.32),
     "Crasse": (0.20, 0.17, 0.13), "Flaque": (0.09, 0.09, 0.10), "Autocollant": (0.93, 0.93, 0.90),
     "Tag_Noir": (0.06, 0.06, 0.07), "Tag_Rose": (0.90, 0.30, 0.60),
+})
+# Cour du papé : olivier, lierre, gravier, chaise
+PALETTE.update({
+    "Olivier": (0.42, 0.50, 0.30), "Olivier_Clair": (0.56, 0.62, 0.42), "Olivier_Sombre": (0.32, 0.40, 0.23),
+    "Olivier_Revers": (0.60, 0.64, 0.53), "Olivier_Ombre": (0.29, 0.36, 0.20), "Ecorce_Olivier": (0.47, 0.43, 0.37),
+    "Ecorce_Creux": (0.07, 0.06, 0.05), "Lierre_Clair": (0.31, 0.44, 0.18), "Lierre_Sombre": (0.10, 0.19, 0.10),
+    "Lierre_Ombre": (0.06, 0.10, 0.06), "Lierre_Tige": (0.33, 0.26, 0.19),
+    "Gravier_Fond": (0.55, 0.52, 0.46), "Gravier": (0.67, 0.64, 0.57), "Gravier_Clair": (0.80, 0.77, 0.70),
+    "Gravier_Sombre": (0.48, 0.46, 0.42), "Gravier_Ocre": (0.68, 0.57, 0.43),
+    "Terre_Battue": (0.56, 0.45, 0.33), "Terre_Sombre": (0.33, 0.25, 0.18), "Plastique_Jauni": (0.80, 0.76, 0.62),
 })
 # Bas de façade repeint à moitié, d'une teinte qui ne se raccorde pas (photo mur_enduit_trous)
 for _k in ("Enduit_Creme", "Enduit_Sable", "Crepi_Ocre", "Enduit_Gris", "Enduit_Rose_Passe", "Beton_1950"):
@@ -287,11 +297,14 @@ class Part:
     def tube(self, points, r, mat, segs=6, caps=True):
         """Tube le long d'une polyligne (fils, tuyaux, montants)"""
         pts = [Vector(p) for p in points]
-        rings = []
+        rings, a = [], None
         for i, p in enumerate(pts):
             t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-            up = Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0))
-            a = t.cross(up).normalized()
+            if a is not None:                  # repère transporté d'un anneau à l'autre : la section ne vrille pas dans les coudes
+                a = a - t * a.dot(t)
+            if a is None or a.length < 1e-4:
+                a = t.cross(Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0)))
+            a = a.normalized()
             b = t.cross(a).normalized()
             rings.append([self.v(p + (a * math.cos(2 * math.pi * k / segs) + b * math.sin(2 * math.pi * k / segs)) * r)
                           for k in range(segs)])
@@ -1212,8 +1225,8 @@ TILE_R0, TILE_R1 = 0.088, 0.072                          # rayon côté égout e
 
 def face_up(part, verts, mat, smooth=False):
     """Face orientée vers le haut (coques ouvertes, sans recalcul des normales)"""
-    a, b, c = verts[0].co, verts[1].co, verts[2].co
-    if (b - a).cross(c - a).z < 0:
+    aire = sum(p.co.x * q.co.y - q.co.x * p.co.y for p, q in zip(verts, verts[1:] + verts[:1]))   # juste aussi pour un contour concave
+    if aire < 0:
         verts = list(reversed(verts))
     return part.face(verts, mat, smooth)
 
@@ -3208,58 +3221,526 @@ for i in range(12):
 cour.finish()
 
 # --------------------------------------------------------------------------------------------------------------
-# Végétation (à la place des boules du brouillon) : figuier de la cour qui déborde sur la rue, lierre qui
-# retombe du mur, herbes folles en pied de mur et dans les fissures
+# Cour d'un vieux papé tout seul, dans un quartier pauvre (pas un jardin de résidence) : un chemin en terre du portail à
+# la porte, du gravier pelé et des herbes autour, un vieil olivier, du lierre, une chaise en plastique laissée là. Rien d'autre.
+# Cadrage (caméra Impasse) : le mur du bas cache le sol pour y > -6.4 et le haut de l'image coupe à z ~ 4.1 (y = -6.4) :
+# l'olivier reste bas et au fond à gauche, la chaise est contre le mur du fond, hors de son ombre.
+# Le feuillage est en vraies feuilles (pas de texture). Ses normales sont celles de la masse (PartN) : l'éclairage
+# est doux et l'encrage ne souligne que les silhouettes, pas chaque feuille.
 # --------------------------------------------------------------------------------------------------------------
 c_veg = ensure_collection("Vegetation", work)
-veg = Part("Figuier_Cour", c_veg)
+c_jardin = ensure_collection("Jardin", c_veg)
 rngv = random.Random("vegetation")
-LEAVES = ("Feuillage", "Feuillage", "Feuillage_Sombre", "Feuillage_Clair")
+rngj = random.Random("jardin")
+SOL_J = 0.10                                   # dessus de la terre de la cour
+JX0, JX1, JY0, JY1 = WX + WT, 16.6, -11.33, -3.30
 
-# Troncs gris du figuier : plusieurs tiges qui partent du même pied et penchent vers la rue
-foot = Vector((10.6, -6.9, 0.1))
-canopy = [  # (centre, rayon) : reprend les boules du brouillon (au-dessus du mur, côté rue) + le houppier dans la cour
-    ((8.63, -4.3, 3.45), 0.84), ((9.6, -7.49, 3.13), 0.55), ((9.6, -6.24, 3.13), 0.84), ((9.9, -9.68, 3.13), 0.84),
-    ((9.29, -8.6, 3.13), 0.55), ((8.33, -6.28, 3.45), 0.55), ((8.94, -7.37, 3.45), 0.84), ((8.63, -5.17, 3.45), 0.55),
-    ((9.6, -5.0, 4.1), 1.0), ((10.3, -7.6, 4.5), 1.15), ((9.4, -8.9, 3.9), 0.9), ((11.4, -6.0, 4.3), 0.95),
-    ((11.2, -8.8, 3.8), 0.85), ((10.4, -4.0, 3.6), 0.75)]
-for (c, r) in canopy:
-    c = Vector(c)
-    mid = foot.lerp(c, 0.45) + Vector((0, 0, 0.6)) + Vector((rngv.uniform(-0.3, 0.3), rngv.uniform(-0.3, 0.3), 0))
-    veg.tube([foot + Vector((rngv.uniform(-0.12, 0.12), rngv.uniform(-0.12, 0.12), 0)), foot.lerp(mid, 0.5) + Vector((0, 0, 0.3)),
-              mid, c.lerp(mid, 0.3)], 0.07 + 0.03 * r, "Tronc", segs=6)
-veg.cyl(foot - Vector((0, 0, 0.1)), foot + Vector((0, 0, 0.5)), 0.32, "Tronc", segs=7, r1=0.2)
-for (c, r) in canopy:   # chaque masse : plusieurs grappes de feuilles bosselées, pas une boule lisse
-    c = Vector(c)
-    for k in range(7):
-        off = Vector((rngv.uniform(-1, 1), rngv.uniform(-1, 1), rngv.uniform(-0.5, 0.5))) * r * 0.7
-        veg.blob(c + off, r * rngv.uniform(0.4, 0.62), rngv.choice(LEAVES), sub=2, jitter=0.4, squash=(1, 1, 0.75),
-                 seed=rngv.random())
-veg.finish()
 
-# Lierre sur la face côté rue du mur de la cour : il retombe du chaperon en rideau irrégulier
-ivy = Part("Lierre_Mur", c_veg)
-WALL_X, TOP = 8.70, 2.72
-for y0, y1 in ((-8.0, -3.4), (-11.2, -9.75)):
-    y = y0
-    hang = rngv.uniform(0.4, 1.0)
-    while y < y1:
-        hang = min(2.2, max(0.2, hang + rngv.uniform(-0.45, 0.45)))
-        z = TOP + 0.05
-        while z > TOP - hang:
-            r = rngv.uniform(0.2, 0.36) * (0.6 if z < TOP - hang + 0.4 else 1.0)   # plus fin en bout de rideau
-            ivy.blob((WALL_X - rngv.uniform(0.02, 0.07), y + rngv.uniform(-0.14, 0.14), z), r,
-                     rngv.choice(("Lierre", "Lierre", "Feuillage", "Feuillage_Sombre")),
-                     sub=1, jitter=0.45, squash=(0.28, 1.1, 0.8), seed=rngv.random())
-            z -= r * rngv.uniform(0.7, 1.0)
-        y += rngv.uniform(0.22, 0.38)
-    # sur le chaperon
-    y = y0
-    while y < y1:
-        ivy.blob((WALL_X + rngv.uniform(0.15, 0.45), y, TOP + 0.12), rngv.uniform(0.28, 0.42), rngv.choice(("Lierre", "Feuillage")),
-                 sub=1, jitter=0.45, squash=(1.1, 1.2, 0.45), seed=rngv.random())
-        y += rngv.uniform(0.3, 0.5)
-ivy.finish()
+class PartN(Part):
+    """Part dont certains sommets portent une normale imposée (feuilles, gravier) ; faces déjà orientées, pas de recalcul"""
+
+    def __init__(self, name, coll):
+        super().__init__(name, coll)
+        self.layer = self.bm.verts.layers.float_vector.new("normale")
+
+    def vn(self, co, n):
+        vert = self.bm.verts.new(co)
+        vert[self.layer] = n
+        return vert
+
+    def finish(self, recalc=False):
+        obj = super().finish(recalc=recalc)
+        if obj is None:
+            return None
+        me = obj.data
+        ns = [tuple(d.vector) for d in me.attributes["normale"].data]
+        me.normals_split_custom_set([ns[l.vertex_index] for l in me.loops])   # (0, 0, 0) = normale d'origine
+        me.attributes.remove(me.attributes["normale"])
+        return obj
+
+
+def rand_dir(rng):
+    z, a = rng.uniform(-1, 1), rng.uniform(0, 2 * math.pi)
+    k = math.sqrt(1 - z * z)
+    return Vector((k * math.cos(a), k * math.sin(a), z))
+
+
+def ecorce(part, pts, radii, mat, segs=12, ridges=3, depth=0.2, twist=2.0, seed=0.0, caps=True):
+    """Tronc ou branche noueuse : section à côtes qui vrille le long de l'axe, bosses irrégulières"""
+    pts = [Vector(p) for p in pts]
+    a, rings, run = None, [], 0.0
+    for i, p in enumerate(pts):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        if a is None:
+            a = t.cross(Vector((0, 0, 1)) if abs(t.z) < 0.9 else Vector((1, 0, 0)))
+        a = (a - t * a.dot(t)).normalized()     # repère transporté : pas de retournement dans les coudes
+        b = t.cross(a)
+        run += (p - pts[i - 1]).length if i else 0.0
+        ring = []
+        for k in range(segs):
+            th = 2 * math.pi * k / segs
+            d = a * math.cos(th) + b * math.sin(th)
+            q = p + d * radii[i] + Vector((seed, 0, 0))
+            w = 1 + depth * math.cos(ridges * th + twist * run) * (0.55 + 0.9 * noise.noise(q * 1.7)) \
+                + depth * (1.6 * noise.noise(Vector((q.x * 3.4, q.y * 3.4, q.z * 1.3))) + 0.5 * noise.noise(Vector((q.x * 9, q.y * 9, q.z * 3.0))))
+            ring.append(part.v(p + d * radii[i] * w))
+        rings.append(ring)
+    for r0, r1 in zip(rings, rings[1:]):
+        for k in range(segs):
+            part.face([r0[k], r0[(k + 1) % segs], r1[(k + 1) % segs], r1[k]], mat, smooth=True)
+    if caps:
+        part.face(list(reversed(rings[0])), mat)
+        part.face(rings[-1], mat)
+
+
+def courbe(points, n=5):
+    """Polyligne lissée (Catmull-Rom)"""
+    P = [Vector(p) for p in points]
+    P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    out = []
+    for i in range(1, len(P) - 2):
+        for k in range(n):
+            t = k / n
+            out.append(0.5 * (P[i] * 2 + (P[i + 1] - P[i - 1]) * t + (P[i - 1] * 2 - P[i] * 5 + P[i + 1] * 4 - P[i + 2]) * t * t
+                              + (P[i] * 3 - P[i - 1] - P[i + 1] * 3 + P[i + 2]) * t * t * t))
+    return out + [P[-2]]
+
+
+# --- Sol : la terre battue du chemin est le sol de la cour (posé avec les murs), le gravier est en épaisseur autour ---
+def chemin(x):
+    """(milieu, demi-largeur) du chemin à l'abscisse x : du portail (y -8.8) à la porte de la maison (y -7.66)"""
+    k = (x - JX0) / (JX1 - JX0)
+    return (-8.8 + 1.14 * k - 0.55 * math.sin(2 * math.pi * k) + 0.07 * noise.noise(Vector((x * 1.3, 4.0, 0))),
+            0.56 + 0.12 * noise.noise(Vector((x * 1.9, 9.0, 0))) + 0.18 * max(0.0, 1 - k * 9))
+
+
+def dans_chemin(x, y, marge=0.0):
+    c, w = chemin(x)
+    return abs(y - c) < w + marge
+
+
+OLIVE = Vector((12.40, -6.55, SOL_J))          # pied de l'olivier
+
+
+def pele(x, y):
+    """> 0 : le gravier est parti, la terre ressort"""
+    return noise.noise(Vector((x * 0.85, y * 0.85, 6.0))) + 0.35 * noise.noise(Vector((x * 2.6, y * 2.6, 1.0))) - 0.07
+
+
+def hors_gravier(x, y):
+    return dans_chemin(x, y, 0.02) or (Vector((x, y, SOL_J)) - OLIVE).length < 0.62
+
+
+sol = Part("Jardin_Sol", c_jardin)
+ZG = SOL_J + 0.035
+NX = 44
+xs = [JX0 + (JX1 - JX0) * i / NX for i in range(NX + 1)]
+for xa, xb in zip(xs, xs[1:]):
+    (ca, wa), (cb, wb) = chemin(xa), chemin(xb)
+    for s, lim in ((-1, JY0), (1, JY1)):       # de chaque côté : nappe de gravier + bord qui s'éboule sur la terre
+        q = [Vector((xa, ca + s * wa, SOL_J)), Vector((xb, cb + s * wb, SOL_J)),
+             Vector((xb, cb + s * (wb + 0.09), ZG)), Vector((xa, ca + s * (wa + 0.09), ZG))]
+        r = [q[3], q[2], Vector((xb, lim, ZG)), Vector((xa, lim, ZG))]
+        for quad in (q, r):
+            face_up(sol, [sol.v(p) for p in quad], "Gravier_Fond")
+    # milieu du chemin, plus clair là où il passe tous les jours
+    na, nb = (0.26 + 0.09 * noise.noise(Vector((x * 2.3, 1.0, 0))) for x in (xa, xb))
+    face_up(sol, [sol.v((xa, ca - na, SOL_J + 0.004)), sol.v((xb, cb - nb, SOL_J + 0.004)),
+                  sol.v((xb, cb + nb, SOL_J + 0.004)), sol.v((xa, ca + na, SOL_J + 0.004))], "Terre_Battue")
+
+
+def tache_sol(cx, cy, rx, ry, z, mat, seed, n=18):
+    pts = []
+    for i in range(n):
+        th = 2 * math.pi * i / n
+        k = 1 + 0.22 * noise.noise(Vector((math.cos(th) * 1.5, math.sin(th) * 1.5, seed)))
+        pts.append(sol.v((cx + rx * k * math.cos(th), cy + ry * k * math.sin(th), z)))
+    face_up(sol, pts, mat)
+
+
+tache_sol(OLIVE.x, OLIVE.y, 0.78, 0.74, ZG + 0.004, "Terre", 3.0)               # cuvette de terre au pied de l'olivier
+tache_sol(OLIVE.x + 0.05, OLIVE.y, 0.48, 0.44, ZG + 0.007, "Terre_Sombre", 5.0)
+for i in range(80):                            # plaques de terre là où le gravier est parti
+    x, y = rngj.uniform(JX0 + 0.5, JX1 - 0.6), rngj.uniform(JY0 + 0.4, JY1 - 0.5)
+    c, w = chemin(x)
+    if pele(x, y) > 0 and abs(y - c) > w + 0.35:
+        k = min(1.0, (abs(y - c) - w) / 0.9)
+        tache_sol(x, y, rngj.uniform(0.35, 0.75) * k, rngj.uniform(0.25, 0.5) * k, ZG + 0.002 + 0.0004 * i, rngj.choice(("Terre", "Terre", "Terre_Battue")), i)
+sol.finish(recalc=False)
+
+# Gravier : cailloux aplatis à facettes, serrés près du bord du chemin (là où le pied les pousse), quelques-uns égarés dessus
+grav = PartN("Jardin_Gravier", c_jardin)
+UP = Vector((0, 0, 1))
+
+
+def caillou(x, y, z, r, mat, plat=0.55, doux=0.8):
+    a0, m = rngj.uniform(0, 6.28), rngj.choice((5, 5, 6))
+    e = rngj.uniform(0.65, 1.0)
+    tilt = Vector((rngj.uniform(-0.25, 0.25), rngj.uniform(-0.25, 0.25), 1)).normalized()
+    ca, sa = math.cos(a0), math.sin(a0)
+    bas, haut = [], []
+    for i in range(m):
+        th = 2 * math.pi * i / m
+        k = rngj.uniform(0.85, 1.1)
+        u, v = math.cos(th) * k, math.sin(th) * k * e
+        d = Vector((u * ca - v * sa, u * sa + v * ca, 0))
+        nn = (UP * doux + d * (1 - doux)).normalized()
+        bas.append(grav.vn(Vector((x, y, z - 0.01)) + d * r, nn))
+        h = Vector((x, y, z + r * plat)) + d * r * 0.62
+        h.z -= (d.x * tilt.x + d.y * tilt.y) * r * 0.6
+        haut.append(grav.vn(h, (UP * 0.9 + tilt * 0.4).normalized()))
+    for i in range(m):
+        j = (i + 1) % m
+        grav.face([bas[i], bas[j], haut[j], haut[i]], mat, smooth=True)
+    grav.face(haut, mat, smooth=True)
+
+
+GRAVIERS = ("Gravier", "Gravier", "Gravier", "Gravier_Clair", "Gravier_Clair", "Gravier_Sombre", "Gravier_Ocre")
+n = 0
+while n < 2600:
+    x, y = rngj.uniform(JX0 + 0.05, JX1 - 0.05), rngj.uniform(JY0 + 0.05, JY1 - 0.05)
+    if (x > 15.0 or y > -5.6) and rngj.random() < 0.6:   # jamais vu en jeu
+        continue
+    c, w = chemin(x)
+    bord = abs(y - c) - w
+    if hors_gravier(x, y) or rngj.random() < (0.93 if pele(x, y) > 0 else 0.25):
+        continue
+    caillou(x, y, ZG if bord > 0.09 else SOL_J + 0.01, rngj.uniform(0.022, 0.05), rngj.choice(GRAVIERS))
+    n += 1
+for _ in range(130):                           # égarés sur la terre
+    x = rngj.uniform(JX0, 15.0)
+    c, w = chemin(x)
+    caillou(x, c + rngj.choice((-1, 1)) * w * rngj.uniform(0.45, 1.0), SOL_J + 0.006, rngj.uniform(0.018, 0.035), rngj.choice(GRAVIERS))
+grav.finish()
+
+# --- Olivier : tronc court, vrillé et creusé, trois charpentières, houppier taillé en masses aérées -------------------
+bois = Part("Olivier_Tronc", c_veg)
+feuilles = PartN("Olivier_Feuillage", c_veg)
+fourche = OLIVE + Vector((0.10, 0.05, 1.12))
+axe = courbe([OLIVE + Vector((-0.10, -0.04, -0.12)), OLIVE + Vector((-0.06, 0.03, 0.20)), OLIVE + Vector((0.13, -0.05, 0.62)), fourche], 11)
+_n = len(axe) - 1
+prof = [0.235 + 0.20 * max(0.0, 1 - i / _n * 1.9) ** 2 - 0.17 * max(0.0, i / _n - 0.78) / 0.22 for i in range(_n + 1)]
+ecorce(bois, axe, prof, "Ecorce_Olivier", segs=30, ridges=7, depth=0.13, twist=4.2, seed=1.0)
+for a, l in ((0.5, 0.45), (2.3, 0.5), (3.6, 0.38), (5.2, 0.5)):   # racines qui sortent de terre
+    d = Vector((math.cos(a), math.sin(a), 0))
+    ecorce(bois, courbe([OLIVE + d * 0.02 + UP * 0.30, OLIVE + d * 0.32 + UP * 0.09, OLIVE + d * (0.34 + l * 0.6) - UP * 0.03], 3),
+           [0.13, 0.12, 0.10, 0.085, 0.07, 0.05, 0.03], "Ecorce_Olivier", segs=8, ridges=2, depth=0.15, seed=a)
+# creux du vieux tronc, côté caméra (+y) : lèvre d'écorce autour d'un trou sombre
+ecorce_bvh = BVHTree.FromBMesh(bois.bm)
+
+
+def creux(t, k):
+    """Contour en fente déchirée, penché comme la vrille du tronc, plaqué sur l'écorce"""
+    e = 1 + 0.45 * noise.noise(Vector((math.cos(t) * 1.6, math.sin(t) * 1.6, 3.0)))
+    x, z = 0.034 * k * e * math.cos(t), 0.19 * k * e * math.sin(t)
+    a = Vector((OLIVE.x + 0.03 + x + 0.22 * z, OLIVE.y + 1.5, OLIVE.z + 0.56 + z))
+    hit = ecorce_bvh.ray_cast(a, Vector((0, -1, 0)), 2.0)[0]
+    return hit if hit is not None else a - Vector((0, 1.27, 0))
+
+
+ts = [2 * math.pi * i / 16 for i in range(16)]
+trou = [[creux(t, k) + Vector((0, d, 0)) for t in ts] for k, d in ((1.0, 0.004), (0.5, 0.012))]
+for i in range(16):
+    j = (i + 1) % 16
+    bois.face([bois.v(trou[0][i]), bois.v(trou[1][i]), bois.v(trou[1][j]), bois.v(trou[0][j])], "Ecorce_Creux")
+bois.face([bois.v(p) for p in reversed(trou[1])], "Ecorce_Creux")
+lev = [creux(t, 1.2) - Vector((0, 0.010, 0)) for t in ts + ts[:1]]
+ecorce(bois, lev, [0.017 + 0.016 * noise.noise(q * 9) for q in lev], "Ecorce_Olivier", segs=6, ridges=2, depth=0.25, seed=8.0, caps=False)
+
+MASSES = [  # (décalage depuis la fourche, rayon, charpentière)
+    ((-1.02, 0.10, 1.38), 0.50, 0), ((-0.72, -0.52, 1.72), 0.52, 0), ((-0.62, 0.55, 1.12), 0.42, 0), ((-1.22, -0.42, 1.02), 0.36, 0),
+    ((0.05, 0.38, 1.80), 0.52, 1), ((0.12, -0.42, 2.02), 0.54, 1), ((-0.22, 0.02, 2.14), 0.46, 1),
+    ((0.92, 0.18, 1.52), 0.50, 2), ((0.80, -0.48, 1.76), 0.48, 2), ((1.12, 0.62, 1.10), 0.38, 2), ((0.55, 0.72, 1.36), 0.40, 2)]
+COUDES = [Vector((-0.42, 0.02, 0.62)), Vector((0.02, 0.0, 0.95)), Vector((0.45, 0.05, 0.68))]
+for i, c in enumerate(COUDES):
+    m = c * 0.5 + Vector((0.07 * (-1) ** i, 0.09 * (i - 1), 0.02))
+    pts = courbe([fourche - UP * 0.42, fourche + m * 0.35 - UP * 0.12, fourche + m, fourche + c], 6)
+    ecorce(bois, pts, [min(0.10 + 0.012 * k, 0.175 - 0.09 * k / (len(pts) - 1)) for k in range(len(pts))], "Ecorce_Olivier", segs=12, ridges=3, depth=0.14, twist=3.0, seed=20.0 + i)
+# chicot d'une grosse branche coupée à la scie
+ecorce(bois, [fourche + Vector((0.12, 0.1, -0.22)), fourche + Vector((0.20, 0.21, -0.12)), fourche + Vector((0.23, 0.26, -0.07))], [0.10, 0.08, 0.075], "Ecorce_Olivier", segs=9, seed=31.0)
+bois.cyl(fourche + Vector((0.23, 0.26, -0.07)), fourche + Vector((0.236, 0.27, -0.062)), 0.058, "Planche", segs=9)
+
+rngo = random.Random("olivier")
+
+
+def feuille_olivier(p, d, face_n, L, W, nrm):
+    """Feuille en fer de lance pliée sur sa nervure : dessus gris-vert, revers argenté"""
+    s = d.cross(face_n).normalized()
+    f = s.cross(d).normalized()
+    bend = f * (-0.10 * L)
+    def P(t, w, h):
+        return p + d * (L * t) + s * w + f * h + bend * (t * t * 2)
+    prof_ = [P(0, 0, 0), P(0.32, W * 0.5, W * 0.16), P(0.72, W * 0.38, W * 0.12), P(1, 0, 0), P(0.72, -W * 0.38, W * 0.12), P(0.32, -W * 0.5, W * 0.16)]
+    dessus = rngo.choice(("Olivier", "Olivier", "Olivier_Clair", "Olivier_Sombre"))
+    for flip, mat, k in ((False, dessus, 0.0), (True, "Olivier_Revers", 0.0025)):
+        if flip:
+            feuilles.face([feuilles.vn(prof_[i] - f * k, nrm) for i in (0, 5, 3, 1)], mat, smooth=True)
+            continue
+        vs = [feuilles.vn(q, nrm) for q in prof_]
+        for quad in ((0, 1, 2, 3), (0, 3, 4, 5)):
+            feuilles.face([vs[i] for i in quad], mat, smooth=True)
+
+
+NB_FEUILLES = 0
+for off, r, limb in MASSES:
+    c = fourche + Vector(off)
+    dep = fourche + COUDES[limb]
+    mid = dep.lerp(c, 0.55) + Vector((rngo.uniform(-0.06, 0.06), rngo.uniform(-0.06, 0.06), -0.05))
+    pts = courbe([dep - (COUDES[limb]).normalized() * 0.06, mid, c], 4)
+    ecorce(bois, pts, [0.07 - 0.045 * k / (len(pts) - 1) for k in range(len(pts))], "Ecorce_Olivier", segs=7, ridges=2, depth=0.12, seed=off[0])
+    # cœur plein, bosselé, couleur de feuille : sans lui, le vide derrière chaque feuille fait un trait d'encre (olivier tout noir en jeu)
+    graine = rngo.random()
+    decal = Vector((graine * 37.0, graine * 11.0, graine * 23.0))     # même bruit que Part.blob
+    feuilles.blob(c, r * 0.70, "Olivier_Ombre", sub=3, jitter=0.55, squash=(1.0, 1.0, 0.82), seed=graine, smooth=True)
+    for _ in range(int(5200 * r * r)):         # manteau de feuilles couchées sur le cœur, qui le cachent
+        d = rand_dir(rngo)
+        if d.z < -0.55:
+            continue
+        p = c + Vector((d.x, d.y, d.z * 0.82)) * r * 0.70 * (1 + 0.55 * noise.noise(d * 1.7 + decal))
+        nrm = (d * 0.75 + UP * 0.45 + rand_dir(rngo) * 0.10).normalized()
+        along = d.cross(rand_dir(rngo)).normalized()
+        L = rngo.uniform(0.10, 0.15)
+        feuille_olivier(p + d * rngo.uniform(0.022, 0.05) - along * L * 0.4, (along + d * rngo.uniform(0.1, 0.45)).normalized(), d, L, rngo.uniform(0.026, 0.036), nrm)
+        NB_FEUILLES += 1
+    for _ in range(int(95 * r)):              # rameaux : partent du cœur, s'ouvrent, retombent un peu au bout
+        d = rand_dir(rngo)
+        d.z = d.z * 0.75 + 0.18
+        d.normalize()
+        L = r * rngo.uniform(0.95, 1.22)
+        a, b = c + d * r * rngo.uniform(0.60, 0.72), c + Vector((d.x, d.y, d.z * 0.85)) * L
+        pend = rngo.uniform(0.04, 0.13)
+        n_ = 6
+        axis = (b - a).normalized()
+        side0 = axis.cross(rand_dir(rngo)).normalized()
+        for k in range(n_ + 1):
+            t = k / n_
+            p = a.lerp(b, t) - UP * pend * t * t
+            nrm = ((p - c).normalized() * 0.75 + UP * 0.45 + rand_dir(rngo) * 0.10).normalized()
+            if k == n_:                        # feuille du bout
+                feuille_olivier(p, (axis - UP * 0.25).normalized(), nrm, 0.13, 0.027, nrm)
+                NB_FEUILLES += 1
+                continue
+            side = Matrix.Rotation(k * math.pi / 2, 3, axis) @ side0   # paires opposées, croisées d'un étage à l'autre
+            for s in (-1, 1):
+                dl = (axis * 0.62 + side * s * 0.85 + rand_dir(rngo) * 0.18).normalized()
+                feuille_olivier(p, dl, nrm, rngo.uniform(0.095, 0.145), rngo.uniform(0.022, 0.032), nrm)
+                NB_FEUILLES += 1
+for _ in range(60):                            # feuilles tombées au pied
+    a, q = rngo.uniform(0, 6.28), 0.35 + 0.75 * rngo.random()
+    p = Vector((OLIVE.x + q * math.cos(a), OLIVE.y + q * math.sin(a), ZG + 0.014))
+    feuille_olivier(p, Vector((math.cos(a * 7), math.sin(a * 7), 0)), UP, 0.12, 0.028, UP)
+bois.finish()
+feuilles.finish()
+
+
+# --- Lierre : tiges ligneuses qui montent du sol, feuilles lobées qui se recouvrent comme des tuiles, vrilles qui pendent -
+lierre = PartN("Lierre_Mur", c_veg)
+tiges = Part("Lierre_Tiges", c_veg)
+rngl = random.Random("lierre")
+TOP = WH + 0.12
+LOBES = [(0.0, 0.02), (0.30, 0.17), (0.36, -0.06), (0.58, -0.30), (0.30, -0.50), (0.0, -0.92), (-0.30, -0.50), (-0.58, -0.30), (-0.36, -0.06), (-0.30, 0.17)]
+
+
+def feuille_lierre(p, n, bas, taille, mat, nrm, releve=0.35):
+    """Feuille à cinq lobes : pointe vers « bas », décollée du support au bout, nervure en creux"""
+    bas = (bas - n * bas.dot(n)).normalized()
+    y = -(bas * math.cos(releve) + n * math.sin(releve))
+    x = y.cross(n).normalized() * -1
+    f = x.cross(y).normalized()
+    if f.dot(n) < 0:
+        f = -f
+    pts = [lierre.vn(p + x * (u * taille) + y * (v * taille) + f * (0.10 * taille * abs(u) * 2), nrm) for u, v in LOBES]
+    centre = lierre.vn(p + y * (-0.30 * taille), nrm)
+    m = len(pts)
+    sens = (pts[1].co - centre.co).cross(pts[2].co - centre.co).dot(f) > 0
+    for i in range(m):
+        tri = [centre, pts[i], pts[(i + 1) % m]]
+        lierre.face(tri if sens else tri[::-1], mat, smooth=True)
+
+
+def mat_lierre(jeune):
+    if rngl.random() < 0.10 + 0.45 * jeune:
+        return "Lierre_Clair"
+    return rngl.choice(("Lierre", "Lierre", "Lierre", "Lierre_Sombre"))
+
+
+def pan_lierre(o, t, n, u0, u1, couvre, pas=0.078, saillie=0.05):
+    """Lierre sur un pan de mur : o + t * u + z. couvre(u, z) > 0 : épaisseur de couverture (m) à partir du bord"""
+    pt = lambda u, z, d: o + t * u + n * d + UP * z
+    dist = lambda z: saillie if z > WH - 0.12 else 0.0   # le chaperon dépasse du mur
+    # fond d'ombre sous les feuilles, seulement là où c'est dense
+    g = 0.12
+    nu, nz = int((u1 - u0) / g), int(TOP / g)
+    for i in range(nu):
+        for j in range(nz):
+            ua, za = u0 + i * g, j * g
+            if min(couvre(ua, za), couvre(ua + g, za), couvre(ua, za + g), couvre(ua + g, za + g)) > 0.10:
+                q = [pt(a, z, 0.014 + dist(z)) for a, z in ((ua, za), (ua + g, za), (ua + g, za + g), (ua, za + g))]
+                if (q[1] - q[0]).cross(q[2] - q[0]).dot(n) < 0:
+                    q.reverse()
+                lierre.face([lierre.vn(p, n) for p in q], "Lierre_Ombre", smooth=True)
+    z = 0.06
+    while z < TOP:                             # de bas en haut : la feuille du dessus recouvre celle du dessous
+        u = u0 + rngl.uniform(0, pas)
+        while u < u1:
+            uu, zz = u + rngl.uniform(-0.4, 0.4) * pas, z + rngl.uniform(-0.4, 0.4) * pas
+            k = couvre(uu, zz)
+            if k > 0 and rngl.random() < min(1.0, 0.35 + k * 4):
+                jeune = max(0.0, 1 - k * 5)
+                a = rngl.gauss(0, 0.5)
+                bas = -UP * math.cos(a) + t * math.sin(a)
+                d = 0.03 + dist(zz) + min(0.09, k * 0.12) * rngl.uniform(0.3, 1.0)
+                nrm = (n * 0.8 + UP * 0.35 + rand_dir(rngl) * 0.22).normalized()
+                feuille_lierre(pt(uu, zz, d), n, bas, rngl.uniform(0.115, 0.165) * (1 - 0.4 * jeune), mat_lierre(jeune), nrm, rngl.uniform(0.15, 0.55))
+            u += pas
+        z += pas * 0.92
+
+
+def tige(o, t, n, u, z0, z1, derive, r=0.016):
+    pts, uu, z = [], u, z0
+    while z < z1:
+        pts.append(o + t * uu + n * (0.018 + (0.05 if z > WH - 0.12 else 0)) + UP * z)
+        uu += derive * 0.16 + rngl.uniform(-0.055, 0.055)
+        z += 0.16
+    if len(pts) > 2:
+        ecorce(tiges, pts, [r * (1 - 0.6 * i / len(pts)) for i in range(len(pts))], "Lierre_Tige", segs=5, ridges=2, depth=0.15, seed=u)
+
+
+def vrille(o, t, n, u, z, L):
+    """Brin qui pend sous le rideau, petites feuilles alternées de plus en plus petites"""
+    pts, k = [], 0
+    while k * 0.09 < L:
+        pts.append(o + t * (u + 0.03 * math.sin(k * 0.9 + u)) + n * (0.05 + 0.012 * k) + UP * (z - k * 0.09))
+        k += 1
+    if len(pts) < 3:
+        return
+    tiges.tube(pts, 0.006, "Lierre_Tige", segs=3)
+    for i, p in enumerate(pts):
+        s = 1 if i % 2 else -1
+        feuille_lierre(p + n * 0.01, n, -UP * 0.8 + t * s * 0.7, 0.105 * (1 - 0.5 * i / len(pts)), mat_lierre(0.7), (n * 0.8 + UP * 0.4).normalized(), 0.3)
+
+
+def dessus_lierre(o, t, n, u0, u1, prof_, dens):
+    """Sur le chaperon : feuilles à plat en coussin, qui passent par-dessus le mur (n : vers la rue)"""
+    u = u0
+    while u < u1:
+        k = dens(u)
+        if k > 0:
+            for _ in range(int(2 + 7 * min(1.0, k))):
+                d = rngl.uniform(-prof_, 0.07)
+                a = rngl.uniform(-0.9, 0.9)
+                nn = (UP + n * 0.35 * rngl.random()).normalized()
+                p = o + t * (u + rngl.uniform(-0.05, 0.05)) + n * d + UP * (TOP + 0.02 + rngl.uniform(0, 0.12) * min(1.0, k))
+                feuille_lierre(p, nn, n * math.cos(a) + t * math.sin(a), rngl.uniform(0.11, 0.165), mat_lierre(0.15), (UP * 0.9 + n * 0.3 + rand_dir(rngl) * 0.2).normalized(), rngl.uniform(-0.1, 0.35))
+        u += 0.085
+
+
+# 1. Mur de la rue, côté chaussée : deux pieds qui grimpent, un rideau irrégulier qui retombe du chaperon
+O_RUE, T_RUE, N_RUE = Vector((WX, 0, 0)), Vector((0, 1, 0)), Vector((-1, 0, 0))
+PIEDS_RUE = ((-4.35, 0.62), (-6.95, 0.42), (-10.75, 0.38))   # (y, demi-largeur à mi-hauteur)
+
+
+def tombe(u, seed):
+    """Longueur du rideau sous le chaperon"""
+    return 0.55 + 1.15 * noise.noise(Vector((u * 0.75, seed, 0))) + 0.35 * noise.noise(Vector((u * 3.1, seed, 5.0)))
+
+
+def couvre_rue(u, z):
+    k = tombe(u, 2.0) - (TOP - z)
+    for y, w in PIEDS_RUE:
+        k = max(k, w * (0.35 + 0.65 * z / WH) - abs(u - y - 0.12 * math.sin(z * 2.2)))
+    return k + 0.16 * noise.noise(Vector((u * 5.0, z * 5.0, 1.0)))
+
+
+for ua, ub in ((-7.95, -3.42), (-11.25, -9.68)):
+    pan_lierre(O_RUE, T_RUE, N_RUE, ua, ub, couvre_rue)
+    dessus_lierre(O_RUE, T_RUE, N_RUE, ua, ub, 0.62, lambda u: 0.45 + 1.3 * noise.noise(Vector((u * 0.75, 2.0, 0))) + max(0.6 * (1 - abs(u - y) / (w + 0.3)) for y, w in PIEDS_RUE))
+    u = ua + 0.2
+    while u < ub:
+        if tombe(u, 2.0) > 0.25:
+            vrille(O_RUE, T_RUE, N_RUE, u, TOP - tombe(u, 2.0) + 0.1, rngl.uniform(0.2, 0.6))
+        u += rngl.uniform(0.25, 0.6)
+for y, w in PIEDS_RUE:
+    for k in range(4):
+        tige(O_RUE, T_RUE, N_RUE, y + rngl.uniform(-0.1, 0.1), 0.0, rngl.uniform(1.6, 2.5), rngl.uniform(-0.5, 0.5) * w, rngl.uniform(0.014, 0.026))
+
+# 2. Mur du fond de la cour (face vue par la caméra, au-dessus du potager)
+O_FOND, T_FOND, N_FOND = Vector((0, JY0, 0)), Vector((1, 0, 0)), Vector((0, 1, 0))
+
+
+def couvre_fond(u, z):
+    k = tombe(u, 11.0) - 0.05 - (TOP - z)
+    k = max(k, 0.55 * (0.3 + 0.7 * z / WH) - abs(u - 9.75 - 0.15 * math.sin(z * 2)))
+    return k + 0.16 * noise.noise(Vector((u * 5.0, z * 5.0, 9.0)))
+
+
+pan_lierre(O_FOND, T_FOND, N_FOND, JX0 + 0.04, 15.2, couvre_fond, pas=0.09)
+dessus_lierre(O_FOND, T_FOND, N_FOND, JX0 + 0.04, 15.2, 0.55, lambda u: 0.35 + 1.3 * noise.noise(Vector((u * 0.75, 11.0, 0))))
+for k in range(3):
+    tige(O_FOND, T_FOND, N_FOND, 9.72 + rngl.uniform(-0.1, 0.1), 0.05, 2.3, rngl.uniform(-0.2, 0.4), 0.02)
+lierre.finish()
+tiges.finish()
+
+
+# --- La chaise du papé : monobloc en plastique jauni, sale, un pied enfoncé, dos au mur du fond, au soleil
+chaise = Part("Chaise_Papet", c_jardin)
+M = (Matrix.Translation((11.75, -10.72, SOL_J + 0.05)) @ Matrix.Rotation(0.22 - math.pi / 2, 4, "Z") @ Matrix.Rotation(0.07, 4, "X") @ Matrix.Rotation(0.04, 4, "Y"))
+q = lambda x, y, z: M @ Vector((x, y, z))
+PL = "Plastique_Jauni"
+
+
+def obm(mn, mx, mat):
+    """Boîte dans le repère de la chaise"""
+    (x0, y0, z0), (x1, y1, z1) = mn, mx
+    chaise.prism([q(x0, y0, z0), q(x1, y0, z0), q(x1, y1, z0), q(x0, y1, z0)], M.to_3x3() @ Vector((0, 0, z1 - z0)), mat)
+
+
+obm((-0.22, -0.21, 0.42), (0.20, 0.21, 0.445), PL)
+for x, y, dx, dy in ((-0.20, -0.20, -0.04, -0.04), (-0.20, 0.20, -0.04, 0.04), (0.18, -0.19, 0.06, -0.03), (0.18, 0.19, 0.06, 0.03)):
+    chaise.cyl(q(x + dx, y + dy, -0.03), q(x, y, 0.43), 0.022, PL, segs=6, r1=0.026)
+    chaise.cyl(q(x + dx, y + dy, -0.03), q(x + dx * 0.72, y + dy * 0.72, 0.10), 0.0245, "Crasse", segs=6, r1=0.025, caps=False)   # boue
+for i in range(6):                             # lattes du dossier, une a sauté
+    y = -0.175 + 0.07 * i
+    if i == 3:
+        continue
+    chaise.prism([q(0.19, y - 0.022, 0.44), q(0.19, y + 0.022, 0.44), q(0.30, y * 1.05 + 0.022, 0.80), q(0.30, y * 1.05 - 0.022, 0.80)], M.to_3x3() @ Vector((0.016, 0, 0)), PL)
+chaise.tube(courbe([q(0.24, -0.22, 0.60), q(0.31, -0.19, 0.79), q(0.325, 0, 0.86), q(0.31, 0.19, 0.79), q(0.24, 0.22, 0.60)], 4), 0.022, PL, segs=8)
+for s in (-1, 1):                              # accoudoirs
+    chaise.tube(courbe([q(0.26, s * 0.225, 0.62), q(0.0, s * 0.25, 0.645), q(-0.21, s * 0.24, 0.62), q(-0.235, s * 0.225, 0.42)], 4), 0.02, PL, segs=8)
+for cx, cy, rx_, ry_ in ((0.09, 0.05, 0.09, 0.12), (-0.10, -0.10, 0.07, 0.05)):   # eau de pluie séchée sur l'assise
+    chaise.prism([q(cx + rx_ * math.cos(t) * rngj.uniform(0.7, 1), cy + ry_ * math.sin(t) * rngj.uniform(0.7, 1), 0.4455) for t in [2 * math.pi * i / 9 for i in range(9)]],
+                 M.to_3x3() @ Vector((0, 0, 0.0015)), "Salissure")
+chaise.finish()
+
+# Mur du fond de la cour : jamais uni non plus (enduit tombé, bas noirci, coulures sous le chaperon)
+mur = Part("Cour_Mur_Usure", c_jardin)
+for x, z, rx_, rz_ in ((11.7, 1.25, 0.75, 0.42), (13.6, 0.75, 0.5, 0.4), (10.9, 0.55, 0.4, 0.22), (15.0, 1.6, 0.45, 0.3)):
+    pts = []
+    for i in range(16):
+        t = 2 * math.pi * i / 16
+        k = 1 + 0.55 * noise.noise(Vector((math.cos(t) * 1.8, math.sin(t) * 1.8, x)))
+        pts.append((x + rx_ * k * math.cos(t), JY0, z + rz_ * k * math.sin(t)))
+    mur.prism(pts, (0, 0.004, 0), "Mortier_Vieux")
+    contour, zz, rang = [(px, pz) for px, _, pz in pts], z - rz_ * 1.6, 0
+    while zz < z + rz_ * 1.6:                  # moellons en rangs irréguliers dans l'enduit tombé
+        h, xx = rngj.uniform(0.11, 0.16), x - rx_ * 1.6 + 0.1 * (rang % 2)
+        while xx < x + rx_ * 1.6:
+            L = rngj.uniform(0.14, 0.30)
+            coins = [(xx + 0.012, zz + 0.012), (xx + L - 0.012, zz + 0.012), (xx + L - 0.012, zz + h - 0.012), (xx + 0.012, zz + h - 0.012)]
+            if all(inside_poly(contour, u, v) for u, v in coins):
+                mur.prism([(u + rngj.uniform(-0.012, 0.012), JY0, v + rngj.uniform(-0.01, 0.01)) for u, v in coins],
+                          (0, rngj.uniform(0.012, 0.026), 0), rngj.choice(("Moellon", "Moellon", "Moellon_Sombre", "Pierre_Apparente")))
+            xx += L
+        zz += h
+        rang += 1
+haut = [0.42 + 0.22 * noise.noise(Vector((i * 0.45, 3.0, 0))) for i in range(25)]
+for i in range(24):
+    xa, xb = JX0 + (JX1 - JX0) * i / 24, JX0 + (JX1 - JX0) * (i + 1) / 24
+    mur.prism([(xa, JY0, SOL_J), (xb, JY0, SOL_J), (xb, JY0, haut[i + 1]), (xa, JY0, haut[i])], (0, 0.002, 0), "Salissure")
+for _ in range(16):
+    x, L, w = rngj.uniform(JX0 + 0.3, JX1 - 0.3), rngj.uniform(0.35, 1.3), rngj.uniform(0.03, 0.08)
+    mur.prism([(x - w, JY0, WH), (x + w, JY0, WH), (x + w * 0.3, JY0, WH - L), (x - w * 0.2, JY0, WH - L * 0.94)], (0, 0.0025, 0), "Coulure")
+mur.finish()
 
 # Herbes folles : pied des murs de la rue en impasse, joints des caniveaux, génoises
 grass = Part("Herbes_Folles", c_veg)
@@ -3276,7 +3757,7 @@ def tuft(x, y, z, size=1.0):
 
 
 for _ in range(16):   # pied du mur de la cour, du bar, de la tour, de la maison du haut
-    tuft(WALL_X - 0.08, rngv.uniform(-11.2, -3.4), 0.0, rngv.uniform(0.8, 1.4))
+    tuft(WX - 0.08, rngv.uniform(-11.2, -3.4), 0.0, rngv.uniform(0.8, 1.4))
 for _ in range(10):
     tuft(-7.62 + 0.05, rngv.uniform(-13.2, -6.2), 0.0, rngv.uniform(0.7, 1.2))
 for _ in range(10):
@@ -3288,6 +3769,14 @@ for _ in range(10):   # côté caméra, au pied des façades
     tuft(rngv.choice((9.55, -9.8)), rngv.uniform(6.5, 22.0), -0.01, rngv.uniform(0.6, 1.1))
 for x, y, z in ((-9.9, -9.5, 3.72), (-11.2, -6.4, 3.72), (17.0, -13.4, 5.82), (-7.7, -4.0, 3.64)):   # sur les génoises
     tuft(x, y, z, 1.3)
+for _ in range(120):   # cour : herbes dans la terre nue, au bord du chemin, au pied des murs et de l'olivier
+    x, y = rngv.uniform(JX0 + 0.15, JX1 - 0.3), rngv.uniform(JY0 + 0.08, JY1 - 0.1)
+    c_, w_ = chemin(x)
+    if abs(y - c_) < w_:
+        y = c_ + math.copysign(w_ + rngv.uniform(0.03, 0.2), y - c_)
+    elif pele(x, y) < -0.1 and y - JY0 > 0.35 and (Vector((x, y, SOL_J)) - OLIVE).length > 0.9:
+        continue
+    tuft(x, y, SOL_J, rngv.uniform(0.6, 1.5))
 grass.finish()
 
 # --------------------------------------------------------------------------------------------------------------
@@ -3471,7 +3960,7 @@ def baskets(hook):
 
 bar = B["Bar_Droite"]
 u_bar = min(side_len(bar, "+x") - 0.35, 6.75)
-pa = barre_fer_echafaudage(G_MOUTH + 0.04, -G_HALF_OUT + 0.05, HC + 0.7, HC + 1.65, (-0.45, -0.05))   # vers la rue : le fil passe devant le figuier
+pa = barre_fer_echafaudage(G_MOUTH + 0.04, -G_HALF_OUT + 0.05, HC + 0.7, HC + 1.65, (-0.45, -0.05))   # vers la rue : le fil passe devant la cour
 pb = barre_fer_mur(bar, "+x", u_bar, 2.6, min(bar["eave"] - 0.3, 3.4))
 wire = catenary(pa, pb, 0.55, n=28)
 fb.tube(wire, 0.009, "Fil", segs=4)

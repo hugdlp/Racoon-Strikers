@@ -233,6 +233,7 @@ namespace Assets.Scripts.Rendering
             nameof(InkOutline.depthThreshold) => "Seuil profondeur",
             nameof(InkOutline.grazingBoost) => "Durcir de biais",
             nameof(InkOutline.normalThreshold) => "Seuil normales",
+            nameof(InkOutline.minLength) => "Longueur min. d'un trait",
             nameof(InkOutline.irregularity) => "Irrégularité",
             nameof(InkOutline.irregularityScale) => "Taille des variations",
             nameof(InkOutline.inkColor) => "Couleur de l'encre",

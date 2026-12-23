@@ -69,10 +69,15 @@ namespace Assets.Scripts.Rendering
         {
             private const int CompositePass = 0;
             private const int MaskPass = 1;
+            private const int EdgesPass = 2;
+            private const int SortPass = 3;
 
             private static readonly int BlitTextureId = Shader.PropertyToID("_BlitTexture");
             private static readonly int BlitScaleBiasId = Shader.PropertyToID("_BlitScaleBias");
             private static readonly int MaskId = Shader.PropertyToID("_InkMask");
+            private static readonly int EdgesId = Shader.PropertyToID("_InkEdges");
+            private static readonly int MaxRadiusId = Shader.PropertyToID("_InkMaxRadius");
+            private static readonly int MinLengthId = Shader.PropertyToID("_InkMinLength");
             private static readonly int HasMaskId = Shader.PropertyToID("_InkHasMask");
             private static readonly int ThicknessId = Shader.PropertyToID("_InkThickness");
             private static readonly int DistancesId = Shader.PropertyToID("_InkDistances");
@@ -90,7 +95,10 @@ namespace Assets.Scripts.Rendering
 
             private readonly Material _material;
             private readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
+            private readonly MaterialPropertyBlock _edgeProperties = new MaterialPropertyBlock();
             private LayerMask _characterLayers;
+            private float _minLength;      // pixels, en 1080p
+            private float _maxThickness;   // pixels, en 1080p
 
             public InkOutlinePass(Material material)
             {
@@ -101,6 +109,8 @@ namespace Assets.Scripts.Rendering
             public void Setup(InkOutline s, LayerMask characterLayers)
             {
                 _characterLayers = characterLayers;
+                _minLength = s.minLength.value;
+                _maxThickness = Mathf.Max(s.thickness.value, s.farThickness.value) * s.characterThickness.value * (1f + 0.6f * s.irregularity.value);
                 _material.SetVector(ThicknessId, new Vector4(s.thickness.value, s.farThickness.value, s.characterThickness.value, s.intensity.value));
                 _material.SetVector(DistancesId, new Vector4(s.nearDistance.value, Mathf.Max(s.farDistance.value, s.nearDistance.value + 0.01f), s.fadeDistance.value, 0f));
                 _material.SetVector(ThresholdsId, new Vector4(s.depthThreshold.value, s.grazingBoost.value, s.normalThreshold.value, 0f));
@@ -113,12 +123,23 @@ namespace Assets.Scripts.Rendering
                 internal RendererListHandle renderers;
             }
 
+            private class EdgesData
+            {
+                internal Material material;
+                internal MaterialPropertyBlock properties;
+                internal Vector4 texel;
+                internal TextureHandle source;   // passe de tri seulement
+                internal float minLength;
+            }
+
             private class CompositeData
             {
                 internal Material material;
                 internal MaterialPropertyBlock properties;
                 internal TextureHandle source;
                 internal TextureHandle mask;
+                internal TextureHandle edges;
+                internal float maxRadius;
                 internal Vector4 texel;
             }
 
@@ -160,6 +181,54 @@ namespace Assets.Scripts.Rendering
                     }
                 }
 
+                // Contours exacts (entre pixels voisins), épaissis ensuite par la passe d'encre
+                var texel = new Vector4(1f / colorDesc.width, 1f / colorDesc.height, colorDesc.width, colorDesc.height);
+                var edgesDesc = colorDesc;
+                edgesDesc.name = "_InkEdges";
+                edgesDesc.format = GraphicsFormat.R8G8_UNorm;
+                edgesDesc.msaaSamples = MSAASamples.None;
+                edgesDesc.clearBuffer = false;
+                var edges = renderGraph.CreateTexture(edgesDesc);
+                using (var builder = renderGraph.AddRasterRenderPass<EdgesData>("Encrage : contours", out var data, profilingSampler))
+                {
+                    data.material = _material;
+                    data.properties = _edgeProperties;
+                    data.texel = texel;
+                    if (resources.cameraDepthTexture.IsValid()) builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
+                    if (resources.cameraNormalsTexture.IsValid()) builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
+                    builder.SetRenderAttachment(edges, 0, AccessFlags.Write);
+                    builder.SetRenderFunc(static (EdgesData d, RasterGraphContext context) =>
+                    {
+                        d.properties.Clear();
+                        d.properties.SetVector(BlitScaleBiasId, new Vector4(1f, 1f, 0f, 0f));
+                        d.properties.SetVector(TexelId, d.texel);
+                        context.cmd.DrawProcedural(Matrix4x4.identity, d.material, EdgesPass, MeshTopology.Triangles, 3, 1, d.properties);
+                    });
+                }
+
+                // Tri : seuls les contours assez longs donnent un trait
+                edgesDesc.name = "_InkEdgesTries";
+                var sortedEdges = renderGraph.CreateTexture(edgesDesc);
+                using (var builder = renderGraph.AddRasterRenderPass<EdgesData>("Encrage : tri des contours", out var data, profilingSampler))
+                {
+                    data.material = _material;
+                    data.properties = _edgeProperties;
+                    data.texel = texel;
+                    data.source = edges;
+                    data.minLength = _minLength * colorDesc.height / 1080f;
+                    builder.UseTexture(edges, AccessFlags.Read);
+                    builder.SetRenderAttachment(sortedEdges, 0, AccessFlags.Write);
+                    builder.SetRenderFunc(static (EdgesData d, RasterGraphContext context) =>
+                    {
+                        d.properties.Clear();
+                        d.properties.SetVector(BlitScaleBiasId, new Vector4(1f, 1f, 0f, 0f));
+                        d.properties.SetVector(TexelId, d.texel);
+                        d.properties.SetTexture(EdgesId, d.source);
+                        d.properties.SetFloat(MinLengthId, d.minLength);
+                        context.cmd.DrawProcedural(Matrix4x4.identity, d.material, SortPass, MeshTopology.Triangles, 3, 1, d.properties);
+                    });
+                }
+
                 var destDesc = colorDesc;
                 destDesc.name = "_CameraColorEncrage";
                 destDesc.clearBuffer = false;
@@ -171,9 +240,12 @@ namespace Assets.Scripts.Rendering
                     data.properties = _properties;
                     data.source = resources.cameraColor;
                     data.mask = mask;
-                    data.texel = new Vector4(1f / colorDesc.width, 1f / colorDesc.height, colorDesc.width, colorDesc.height);
+                    data.edges = sortedEdges;
+                    data.maxRadius = _maxThickness * 0.5f * (colorDesc.height / 1080f) + 0.5f;
+                    data.texel = texel;
 
                     builder.UseTexture(data.source, AccessFlags.Read);
+                    builder.UseTexture(sortedEdges, AccessFlags.Read);
                     if (mask.IsValid()) builder.UseTexture(mask, AccessFlags.Read);
                     if (resources.cameraDepthTexture.IsValid()) builder.UseTexture(resources.cameraDepthTexture, AccessFlags.Read);
                     if (resources.cameraNormalsTexture.IsValid()) builder.UseTexture(resources.cameraNormalsTexture, AccessFlags.Read);
@@ -184,6 +256,8 @@ namespace Assets.Scripts.Rendering
                         d.properties.Clear();
                         d.properties.SetTexture(BlitTextureId, d.source);
                         d.properties.SetVector(BlitScaleBiasId, new Vector4(1f, 1f, 0f, 0f));
+                        d.properties.SetTexture(EdgesId, d.edges);
+                        d.properties.SetFloat(MaxRadiusId, d.maxRadius);
                         d.properties.SetVector(TexelId, d.texel);
                         if (d.mask.IsValid())
                         {

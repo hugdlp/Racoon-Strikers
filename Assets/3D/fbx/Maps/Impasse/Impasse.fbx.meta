@@ -232,6 +232,16 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Ecorce_Creux
+    second: {fileID: 2100000, guid: acdf5d8397a2c404185251208f7479ce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ecorce_Olivier
+    second: {fileID: 2100000, guid: 07f4e1c8a3daee347a818267d7d8d971, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Encadrement
     second: {fileID: 2100000, guid: 318d8979291a7c741b326d6afe33cd59, type: 2}
   - first:
@@ -387,6 +397,31 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Gravier
+    second: {fileID: 2100000, guid: 2b669049ea6d3ff47afeb557adb7873b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gravier_Clair
+    second: {fileID: 2100000, guid: c86d41f5ed309a747bec09f734bcb770, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gravier_Fond
+    second: {fileID: 2100000, guid: 6d6154741353dbc41a4ece10d99a1b4a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gravier_Ocre
+    second: {fileID: 2100000, guid: 381273179b8cc7b4faeb1d79c7bc10bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Gravier_Sombre
+    second: {fileID: 2100000, guid: c34307e997086f6428cb7346810f7fe2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Gravillon
     second: {fileID: 2100000, guid: 5a23c1dcfc105bd4189140cc983b3108, type: 2}
   - first:
@@ -422,6 +457,26 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Lierre_Clair
+    second: {fileID: 2100000, guid: 0a0de17a4158f8a469fe5b9ea5dda8e8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lierre_Ombre
+    second: {fileID: 2100000, guid: b40ed22c827f0c345903f5459f097d9b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lierre_Sombre
+    second: {fileID: 2100000, guid: d86096f082f8f474499436a70d327d1d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lierre_Tige
+    second: {fileID: 2100000, guid: 1d26902c2ece3944f9f93a81b5d445ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Menuiserie
     second: {fileID: 2100000, guid: 32211df93b0258a4e8bfa0725baedd32, type: 2}
   - first:
@@ -454,6 +509,31 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mortier_Vieux
     second: {fileID: 2100000, guid: 8d98803705b4e9c4faf5e480876d48ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Olivier
+    second: {fileID: 2100000, guid: 775cd7fd85f0bfa4b9eb14d3e917404b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Olivier_Clair
+    second: {fileID: 2100000, guid: b91977d228317ba4eb679e226db67216, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Olivier_Ombre
+    second: {fileID: 2100000, guid: 527b4c1174a89544eb3c2cdb07d11169, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Olivier_Revers
+    second: {fileID: 2100000, guid: eea2a4b498f0f3c4ba683551683a6019, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Olivier_Sombre
+    second: {fileID: 2100000, guid: 392bf50d19807814d83feccfa02ddc19, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -549,6 +629,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Plaque_Egout
     second: {fileID: 2100000, guid: 103118cbf7c5a454593a3a4ef7259980, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Plastique_Jauni
+    second: {fileID: 2100000, guid: 4da19d193d7ffdb4b9c405485a29cb9f, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -684,6 +769,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Terre
     second: {fileID: 2100000, guid: 808f4a9c0b03f714297a8955bbb8a564, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Terre_Battue
+    second: {fileID: 2100000, guid: 27858821d2c173a4f90150cd0de99793, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Terre_Sombre
+    second: {fileID: 2100000, guid: b2f5a722aa550b4498d8fd121fe99b09, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

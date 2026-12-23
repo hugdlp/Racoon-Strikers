@@ -22,6 +22,8 @@ namespace Assets.Scripts.Match
     public class ArenaDefinition : MonoBehaviour
     {
         public string displayName;
+        [Tooltip("Image de la map dans le menu (refaite par Raccoon Strikers > Interface > Photographier les maps)")]
+        public Texture2D preview;
 
         [Tooltip("Un emplacement par équipe, dans l'ordre des équipes du mode de jeu")]
         public List<ArenaGoal> goals = new();

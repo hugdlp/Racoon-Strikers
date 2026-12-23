@@ -32,6 +32,9 @@ namespace Assets.Scripts.Juice
         DecoyPoof,
         /// <summary>Pétard qui touche le sol / rebondit</summary>
         ItemBounce,
+        // Contacts entre joueurs
+        /// <summary>Joueur sonné (coup de queue, tacle)</summary>
+        PlayerHit,
     }
 
     /// <summary>Effets continus, actifs tant qu'un état dure</summary>

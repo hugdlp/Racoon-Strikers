@@ -135,7 +135,9 @@ namespace Assets.Scripts.EditorTools
             foreach (var empty in All<ArenaDefinition>().Where(a => a.IsEmpty && a.GetComponent<MatchController>() == null))
                 Add(Severity.Attention, $"{empty.name} : ArenaDefinition vide (ni but ni engagement), ignorée : à retirer.", empty);
 
-            var loader = Find<ArenaLoader>();
+            var loaders = All<ArenaLoader>().ToList();
+            var loader = loaders.FirstOrDefault();
+            if (loaders.Count > 1) Add(Severity.Erreur, $"{loaders.Count} ArenaLoader dans la scène ({string.Join(", ", loaders.Select(l => l.name))}) : un seul doit rester.", loaders[1]);
             var placed = All<ArenaDefinition>().Where(a => !a.IsEmpty && a.GetComponent<MatchController>() != null).ToList();
             if (loader == null && placed.Count == 0) Add(Severity.Erreur, "Ni ArenaLoader ni arène dans la scène : aucun match ne se lancera.");
             if (loader != null)

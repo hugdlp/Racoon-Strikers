@@ -61,6 +61,8 @@ namespace Assets.Scripts.CameraRig
         [Tooltip("Trauma perdu par seconde")]
         [SerializeField] private float traumaDecay = 1.6f;
 
+        private const float MinOrthoDistance = 25f;
+
         private Camera _camera;
         private Vector3 _lookOffset;      // position caméra - point visé au sol
         private float _orthoDistance;     // recul de la caméra en orthographique (n'influe pas sur l'image)
@@ -116,7 +118,9 @@ namespace Assets.Scripts.CameraRig
                 : transform.position + transform.forward * 10f;
 
             _lookOffset = transform.position - groundPoint;
-            _orthoDistance = Mathf.Max(5f, _lookOffset.magnitude);
+            // En orthographique le recul ne change pas l'image, mais de trop près les toits passent derrière la caméra et sont coupés
+            _orthoDistance = Mathf.Max(MinOrthoDistance, _lookOffset.magnitude);
+            if (_camera.orthographic) _lookOffset = -(_baseRotation * Vector3.forward) * _orthoDistance;
             _perspectiveTan = Mathf.Tan(_camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
         }
 

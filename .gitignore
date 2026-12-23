@@ -35,3 +35,5 @@ sysinfo.txt
 # Dossiers spécifiques aux builds Android/iOS
 /[Aa]ssets/[Aa]ddressableAssetsData/*/*.bin*
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+# Sauvegardes automatiques de Blender
+*.blend1

@@ -1,79 +1,70 @@
+using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using Assets.Scripts.Core;
+using Assets.Scripts.Menus;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
 
 namespace Assets.Scripts.Match
 {
     /// <summary>
-    /// Affichage du match, dans la scène de jeu (l'UI ne fait pas partie des arènes) : scores, temps, messages.
-    /// Suit le MatchController de l'arène chargée, qui ne connaît pas l'UI ; s'efface quand il n'y a pas de match (menu).
+    /// Affichage du match, dans la scène de jeu (l'UI ne fait pas partie des arènes) : scores, temps, « GOAL », mort subite.
+    /// Suit le MatchController de l'arène chargée, qui ne connaît pas l'UI ; s'efface sans match, en pause et en fin de match.
+    /// Écran « hud » de GameUI.uxml, partagé avec le <see cref="MatchMenu"/>.
     /// </summary>
     public class MatchHud : MonoBehaviour
     {
         public static MatchHud Instance { get; private set; }
 
-        [Tooltip("Textes de score, dans l'ordre des équipes. S'il y a plus d'équipes que de textes, le premier est dupliqué et les scores sont alignés")]
-        [SerializeField] private List<Text> scoreTexts = new();
-        [Tooltip("Visible pendant la pause après un but et en fin de match")]
-        [SerializeField] private CanvasGroup pointsCanvas;
-        [Tooltip("Temps restant (mode TimeLimit) ou objectif de points")]
-        [SerializeField] private Text timerText;
-        [Tooltip("Messages : but, mort subite, victoire...")]
-        [SerializeField] private Text messageText;
+        [SerializeField] private UIDocument document;
 
+        private VisualElement _hud, _scoreRow;
+        private Label _timer, _message, _goal;
         private MatchController _match;
         private bool _bound; // _match détruit avec l'arène devient "null" : on ne peut pas s'y fier pour savoir s'il faut délier
-        private readonly List<Text> _teamTexts = new();
-        private readonly List<int> _shownScores = new();
-        // Ce que Bind a changé dans la scène, pour le défaire au match suivant
-        private readonly List<Text> _createdTexts = new();
-        private readonly List<GameObject> _hiddenObjects = new();
-        private readonly List<(RectTransform rect, Vector2 position)> _movedTexts = new();
-        private string _goalMessage = "";
-        private string _endMessage = "";
-        private string _shownMessage;
-        private int _shownTimer = int.MinValue;
-        private bool? _pointsShown;
+        private readonly List<Label> _scores = new();
+        private Coroutine _goalRoutine;
 
-        void Awake()
-        {
-            Instance = this;
-            ShowPoints(false);
-            SetMessage("");
-            ClearTexts();
-        }
+        /// <summary>Un match est affiché</summary>
+        public bool IsBound => _bound;
 
-        void OnEnable()
-        {
-            GameEvents.GoalScored += OnGoalScored;
-            GameEvents.MatchEnded += OnMatchEnded;
-        }
+        void Awake() => Instance = this;
 
-        void OnDisable()
-        {
-            GameEvents.GoalScored -= OnGoalScored;
-            GameEvents.MatchEnded -= OnMatchEnded;
-        }
+        void OnEnable() => GameEvents.GoalScored += OnGoalScored;
+
+        void OnDisable() => GameEvents.GoalScored -= OnGoalScored;
 
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
         }
 
-        /// <summary>Texte de score d'une équipe (pour les effets), ou null</summary>
-        public Text GetScoreText(TeamState team) => team != null && team.Index < _teamTexts.Count ? _teamTexts[team.Index] : null;
-
-        /// <summary>Un match est affiché</summary>
-        public bool IsBound => _bound;
+        void Start()
+        {
+            if (document == null) document = FindAnyObjectByType<UIDocument>();
+            var root = document != null ? document.rootVisualElement : null;
+            if (root == null)
+            {
+                Debug.LogError("[HUD] Pas d'interface dans la scène : menu Raccoon Strikers > Installer l'interface.", this);
+                enabled = false;
+                return;
+            }
+            _hud = root.Q("hud");
+            _scoreRow = root.Q("score");
+            _timer = root.Q<Label>("timer");
+            _message = root.Q<Label>("message");
+            _goal = root.Q<Label>("goal");
+            Show(_goal, false);
+        }
 
         void Update()
         {
             var match = MatchController.Instance;
+            var menu = MatchMenu.Instance;
+            Show(_hud, match != null && (menu == null || menu.State == MatchMenu.MenuState.Playing));
             if (match == null)
             {
-                if (_bound) Unbind();
+                _bound = false;
                 return;
             }
             if (!_bound || match != _match) Bind(match);
@@ -81,151 +72,97 @@ namespace Assets.Scripts.Match
             // Test des objets : ni score ni fin de manche (chrono arrêté) ; le bandeau « TEST DES OBJETS » suffit
             if (match.IsItemTest)
             {
-                if (_shownTimer != int.MaxValue)
-                {
-                    foreach (var t in _teamTexts) if (t != null) t.text = "";
-                    ClearTexts();
-                    _shownTimer = int.MaxValue; // « déjà vidé » : ne pas réécrire à chaque frame (Bind / ClearTexts le remettent pour un vrai match)
-                }
-                ShowPoints(false);
-                SetMessage("");
+                foreach (var s in _scores) SetText(s, "");
+                SetText(_timer, "");
+                SetText(_message, "");
                 return;
             }
 
-            var teams = match.Teams;
-            for (int i = 0; i < teams.Count && i < _teamTexts.Count; i++)
-            {
-                if (_teamTexts[i] == null || _shownScores[i] == teams[i].Score) continue;
-                _shownScores[i] = teams[i].Score;
-                _teamTexts[i].text = teams[i].Score.ToString();
-            }
-
-            ShowPoints(match.Phase == MatchPhase.GoalPause || match.Phase == MatchPhase.Finished);
-            SetMessage(match.Phase == MatchPhase.GoalPause ? _goalMessage
-                : match.Phase == MatchPhase.Finished ? _endMessage
-                : match.IsSuddenDeath ? "Mort subite !"
-                : "");
-            UpdateTimer(match);
+            for (int i = 0; i < _scores.Count && i < match.Teams.Count; i++) SetText(_scores[i], match.Teams[i].Score.ToString());
+            SetText(_timer, match.Mode.winCondition == WinCondition.ScoreLimit ? UITexts.FirstTo(match.Mode.scoreToWin) : UITexts.Time(Mathf.CeilToInt(match.TimeLeft)));
+            SetText(_message, match.IsSuddenDeath && match.Phase != MatchPhase.Finished ? UITexts.SuddenDeath : "");
         }
 
-        /// <summary>Associe un texte de score à chaque équipe du match (en dupliquant le premier s'il en manque)</summary>
+        /// <summary>Un score par équipe, de sa couleur, séparés par des tirets</summary>
         private void Bind(MatchController match)
         {
-            if (_bound) Unbind();
             _match = match;
             _bound = true;
-            _goalMessage = "";
-            _endMessage = "";
-
-            var teams = match.Teams;
-            var template = scoreTexts.FirstOrDefault(t => t != null);
-            for (int i = 0; i < teams.Count; i++)
+            _scores.Clear();
+            _scoreRow.Clear();
+            _hud.EnableInClassList("compact", match.Teams.Count > 2);
+            for (int i = 0; i < match.Teams.Count; i++)
             {
-                var text = i < scoreTexts.Count ? scoreTexts[i] : null;
-                if (text == null && template != null)
-                {
-                    text = Instantiate(template, template.transform.parent);
-                    text.name = $"Score {teams[i].Name}";
-                    _createdTexts.Add(text);
-                }
-                // Le score prend la couleur de l'équipe, comme ses joueurs
-                if (text != null && match.Mode.applyTeamColors) text.color = teams[i].Color;
-                _teamTexts.Add(text);
-                _shownScores.Add(int.MinValue);
+                if (i > 0) _scoreRow.Add(ScoreLabel("-", Color.white));
+                var label = ScoreLabel("0", match.Mode.applyTeamColors ? match.Teams[i].Color : Color.white);
+                _scoreRow.Add(label);
+                _scores.Add(label);
             }
-
-            // Textes en trop pour ce mode (ex : 4 textes pour un 1v1)
-            for (int i = teams.Count; i < scoreTexts.Count; i++)
-                if (scoreTexts[i] != null) scoreTexts[i].text = "";
-
-            if (_createdTexts.Count > 0) AlignScores(template);
+            if (_goalRoutine != null) StopCoroutine(_goalRoutine);
+            Show(_goal, false);
         }
 
-        private void AlignScores(Text template)
+        private static Label ScoreLabel(string text, Color color)
         {
-            var shown = _teamTexts.Where(t => t != null).ToList();
-            float spacing = Mathf.Max(template.rectTransform.rect.width, 120f) * 1.1f;
-            float y = template.rectTransform.anchoredPosition.y;
-            for (int i = 0; i < shown.Count; i++)
+            var label = new Label(text) { pickingMode = PickingMode.Ignore };
+            label.AddToClassList("score-text");
+            label.style.color = color;
+            return label;
+        }
+
+        /// <summary>Fait bondir le score d'une équipe (but)</summary>
+        public void PunchScore(TeamState team, float scale, float duration)
+        {
+            if (team != null && team.Index < _scores.Count) StartCoroutine(Punch(_scores[team.Index], scale, duration));
+        }
+
+        private static IEnumerator Punch(VisualElement target, float scale, float duration)
+        {
+            for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
             {
-                if (!_createdTexts.Contains(shown[i])) _movedTexts.Add((shown[i].rectTransform, shown[i].rectTransform.anchoredPosition));
-                shown[i].rectTransform.anchoredPosition = new Vector2((i - (shown.Count - 1) * 0.5f) * spacing, y);
+                float k = 1f - t / duration;
+                target.style.scale = new Scale(Vector3.one * (1f + (scale - 1f) * k * k));
+                yield return null;
             }
+            target.style.scale = new Scale(Vector3.one);
+        }
 
-            // Les autres textes à côté des scores (le séparateur "-" du 1v1) n'ont plus de sens
-            foreach (Transform child in template.transform.parent)
+        private void OnGoalScored(GoalInfo info)
+        {
+            if (_goal == null) return;
+            if (_goalRoutine != null) StopCoroutine(_goalRoutine);
+            _goalRoutine = StartCoroutine(GoalRoutine(info));
+        }
+
+        /// <summary>« GOAL » en travers de l'écran : tombe sur l'image, tient le temps de la pause, s'efface avant la remise en jeu</summary>
+        private IEnumerator GoalRoutine(GoalInfo info)
+        {
+            _goal.text = info.ScoringTeam != null ? UITexts.Goal : UITexts.OwnGoal;
+            _goal.style.fontSize = info.ScoringTeam != null ? 170 : 110;
+            _goal.style.color = info.ScoringTeam != null ? info.ScoringTeam.Color : Color.white;
+            Show(_goal, true);
+            const float land = 0.18f;
+            float hold = _match != null ? Mathf.Clamp(_match.Mode.goalPauseDuration - 0.8f, 0.8f, 1.6f) : 1.4f;
+            for (float t = 0; t < land + hold + 0.2f; t += Time.unscaledDeltaTime)
             {
-                if (!child.gameObject.activeSelf || !child.TryGetComponent<Text>(out var other) || shown.Contains(other) || other == timerText || other == messageText) continue;
-                child.gameObject.SetActive(false);
-                _hiddenObjects.Add(child.gameObject);
+                float scale = t < land ? Mathf.Lerp(2.2f, 1f, t / land) : 1f + 0.03f * Mathf.Sin((t - land) * 9f) * Mathf.Exp(-(t - land) * 4f);
+                _goal.style.scale = new Scale(Vector3.one * scale);
+                _goal.style.opacity = t < land ? t / land : Mathf.Clamp01((land + hold + 0.2f - t) / 0.2f);
+                yield return null;
             }
+            Show(_goal, false);
+            _goalRoutine = null;
         }
 
-        /// <summary>Plus de match : efface l'affichage et remet la scène comme avant Bind</summary>
-        private void Unbind()
+        private static void SetText(Label label, string text)
         {
-            _match = null;
-            _bound = false;
-            foreach (var created in _createdTexts)
-                if (created != null) Destroy(created.gameObject);
-            _createdTexts.Clear();
-            foreach (var (rect, position) in _movedTexts)
-                if (rect != null) rect.anchoredPosition = position;
-            _movedTexts.Clear();
-            foreach (var hidden in _hiddenObjects)
-                if (hidden != null) hidden.SetActive(true);
-            _hiddenObjects.Clear();
-
-            _teamTexts.Clear();
-            _shownScores.Clear();
-            ClearTexts();
-            ShowPoints(false);
-            SetMessage("");
+            if (label.text != text) label.text = text;
         }
 
-        private void ClearTexts()
+        private static void Show(VisualElement element, bool visible)
         {
-            foreach (var text in scoreTexts)
-                if (text != null) text.text = "";
-            if (timerText != null) timerText.text = "";
-            _shownTimer = int.MinValue;
-        }
-
-        private void OnGoalScored(GoalInfo info) =>
-            _goalMessage = info.ScoringTeam != null ? $"But pour {info.ScoringTeam.Name} !" : "But contre son camp !";
-
-        private void OnMatchEnded(TeamState winner) =>
-            _endMessage = winner != null ? $"{winner.Name} gagne !" : "Égalité !";
-
-        private void ShowPoints(bool show)
-        {
-            if (pointsCanvas == null || _pointsShown == show) return;
-            _pointsShown = show;
-            pointsCanvas.alpha = show ? 1f : 0f;
-        }
-
-        private void SetMessage(string message)
-        {
-            if (messageText == null || message == _shownMessage) return;
-            _shownMessage = message;
-            messageText.text = message;
-            messageText.enabled = !string.IsNullOrEmpty(message);
-        }
-
-        private void UpdateTimer(MatchController match)
-        {
-            if (timerText == null) return;
-
-            // -1 : objectif de points, -2 : mort subite, sinon secondes restantes
-            int shown = match.Mode.winCondition == WinCondition.ScoreLimit ? -1
-                : match.IsSuddenDeath ? -2
-                : Mathf.CeilToInt(match.TimeLeft);
-            if (shown == _shownTimer) return;
-            _shownTimer = shown;
-
-            timerText.text = shown == -1 ? $"Premier à {match.Mode.scoreToWin}"
-                : shown == -2 ? "Mort subite"
-                : $"{shown / 60}:{shown % 60:00}";
+            var display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (element.style.display != display) element.style.display = display;
         }
     }
 }

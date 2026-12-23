@@ -41,6 +41,7 @@ namespace Assets.Scripts.Match
         private BotDifficulty _difficulty;
         private readonly List<TeamState> _teams = new();
         private readonly List<PlayerController> _bots = new();
+        private readonly List<PlayerInput> _pendingJoins = new();
         private PlayerInputManager _inputManager;
         private MatchPhase _phase = MatchPhase.Kickoff;
         private float _timeLeft;
@@ -53,6 +54,8 @@ namespace Assets.Scripts.Match
         /// <summary>Objets au sol et jauges d'apparition</summary>
         public ItemSpawner Items => _items;
         public GameModeConfig Mode => _mode;
+        /// <summary>Des objets apparaissent dans ce match (choix du menu)</summary>
+        public bool ItemsEnabled => _settings == null || _settings.Items;
         /// <summary>Mode réglé sur le prefab (lisible sans instancier l'arène ; null = 1v1 par défaut)</summary>
         public GameModeConfig ConfiguredMode => mode;
         /// <summary>Nombre total de places (toutes équipes) du mode réglé sur le prefab</summary>
@@ -66,8 +69,6 @@ namespace Assets.Scripts.Match
         public Vector3 KickoffPosition => _arena.PuckSpawnPosition;
         /// <summary>Humains dans le match</summary>
         public int HumanCount => _teams.Sum(t => t.Players.Count(p => p != null && !p.IsBot));
-        /// <summary>Humains attendus d'après le menu (0 = pas de menu : autant qu'il en vient)</summary>
-        public int HumansExpected => _settings?.HumanCount ?? 0;
         /// <summary>Réglages des bots : niveau choisi dans le menu, sinon celui du mode</summary>
         public BotDifficulty Difficulty => _difficulty != null ? _difficulty : _mode.ResolveBotDifficulty();
         /// <summary>Mode « Test des objets » : pas de score, pas de fin de manche (un but remet juste le palet au centre)</summary>
@@ -89,7 +90,12 @@ namespace Assets.Scripts.Match
             Instance = this;
             _mode = mode != null ? mode : GameModeConfig.CreateDefault();
             _settings = MatchSettings.Current;
-            if (_settings != null) _difficulty = BotDifficulty.CreatePreset(_settings.BotLevel);
+            if (_settings != null)
+            {
+                _difficulty = BotDifficulty.CreatePreset(_settings.BotLevel);
+                _mode = _settings.Apply(_mode);
+            }
+            ApplyContactRules(_mode);
 
             if (puck == null) puck = GetComponentInChildren<PuckController>(true);
             if (puck == null) puck = FindAnyObjectByType<PuckController>();
@@ -122,12 +128,14 @@ namespace Assets.Scripts.Match
             _inputManager = PlayerInputManager.instance != null ? PlayerInputManager.instance : FindAnyObjectByType<PlayerInputManager>();
             if (_inputManager != null)
             {
+                // Les événements C# onPlayerJoined / onPlayerLeft ne sont levés que dans ce mode (par défaut le manager fait des SendMessage)
+                _inputManager.notificationBehavior = PlayerNotifications.InvokeCSharpEvents;
                 _inputManager.onPlayerJoined += OnPlayerJoined;
                 _inputManager.onPlayerLeft += OnPlayerLeft;
             }
 
             // Joueurs déjà présents dans la scène ou ayant rejoint avant ce Start
-            foreach (var input in PlayerInput.all.ToList()) OnPlayerJoined(input);
+            foreach (var input in PlayerInput.all.ToList()) Join(input);
 
             FillWithBots();
             UpdateJoining();
@@ -145,12 +153,34 @@ namespace Assets.Scripts.Match
             foreach (var bot in _bots)
                 if (bot != null) Destroy(bot.gameObject);
             _bots.Clear();
-            if (Instance == this) Instance = null;
+            if (Instance == this)
+            {
+                Instance = null;
+                ApplyContactRules(null);
+            }
+        }
+
+        /// <summary>
+        /// Règles de contact du mode : collisions entre joueurs (calque Player contre lui-même, ignoré par défaut dans le projet)
+        /// et friendly fire. null = retour aux réglages du projet entre deux matchs.
+        /// </summary>
+        private static void ApplyContactRules(GameModeConfig rules)
+        {
+            PlayerController.FriendlyFire = rules == null || rules.friendlyFire;
+            int playerLayer = LayerMask.NameToLayer("Player");
+            if (playerLayer >= 0) Physics.IgnoreLayerCollision(playerLayer, playerLayer, rules == null || !rules.playerCollisions);
         }
 
         void Update()
         {
-            SyncPlayerInputs();
+            if (_pendingJoins.Count > 0)
+            {
+                var joins = _pendingJoins.ToList();
+                _pendingJoins.Clear();
+                foreach (var input in joins)
+                    if (input != null) Join(input);
+            }
+
             if (_phase == MatchPhase.Playing && _mode.winCondition == WinCondition.TimeLimit && !_suddenDeath && !IsItemTest)
             {
                 _timeLeft -= Time.deltaTime;
@@ -180,42 +210,18 @@ namespace Assets.Scripts.Match
         #endregion
 
         #region Joueurs et bots
-        private int _knownInputCount = -1;
-
         /// <summary>
-        /// Humains qui rejoignent ou partent en cours de match. Le PlayerInputManager de la scène notifie en « Send Messages » :
-        /// son événement C# onPlayerJoined n'est pas levé, un 2e humain qui appuie sur un bouton n'était jamais mis dans une équipe.
-        /// On compare donc PlayerInput.all d'une image à l'autre (OnPlayerJoined ignore ceux déjà placés).
+        /// Manette qui rejoint en cours de match : l'événement part de l'OnEnable du PlayerInput, avant les Awake
+        /// du PlayerController et de ses visuels, donc le joueur est placé au prochain Update.
         /// </summary>
-        private void SyncPlayerInputs()
-        {
-            int count = PlayerInput.all.Count;
-            if (count == _knownInputCount) return;
-            _knownInputCount = count;
-            foreach (var input in PlayerInput.all.ToList()) OnPlayerJoined(input);
-            // Partis (manette retirée, objet détruit) : leur place se libère
-            foreach (var team in _teams)
-            {
-                foreach (var player in team.Players.ToList())
-                {
-                    if (player != null && player.IsBot) continue;
-                    var input = player != null ? player.GetComponent<PlayerInput>() : null;
-                    if (player == null || input == null || !PlayerInput.all.Contains(input))
-                    {
-                        if (input != null) OnPlayerLeft(input);
-                        else team.Players.Remove(player);
-                    }
-                }
-            }
-            UpdateJoining();
-        }
+        private void OnPlayerJoined(PlayerInput input) => _pendingJoins.Add(input);
 
-        private void OnPlayerJoined(PlayerInput input)
+        private void Join(PlayerInput input)
         {
             var player = input.GetComponent<PlayerController>();
             if (player == null || GetTeam(player) != null || _teams.Count == 0) return;
 
-            var team = FindTeamWithRoom();
+            var team = ChosenTeam(input) ?? FindTeamWithRoom();
             if (team == null)
             {
                 // Plus de place : le joueur prend la place d'un bot (dans l'équipe qui a le moins d'humains)
@@ -242,6 +248,11 @@ namespace Assets.Scripts.Match
             UpdateJoining();
         }
 
+        /// <summary>Équipe choisie dans le menu par ce joueur, s'il y reste une place</summary>
+        private TeamState ChosenTeam(PlayerInput input) =>
+            _settings != null && _settings.TeamOfPlayer.TryGetValue(input.playerIndex, out int index) && index >= 0 && index < _teams.Count && _teams[index].HasRoom
+                ? _teams[index] : null;
+
         private void OnPlayerLeft(PlayerInput input)
         {
             var player = input.GetComponent<PlayerController>();
@@ -254,11 +265,11 @@ namespace Assets.Scripts.Match
             UpdateJoining();
         }
 
-        /// <summary>Avec le menu : on ne peut rejoindre que tant qu'il manque des humains</summary>
+        /// <summary>Avec le menu (manettes appairées avant le match) : on ne peut rejoindre en cours de match que s'il reste une place libre</summary>
         private void UpdateJoining()
         {
             if (_settings == null || _inputManager == null) return;
-            if (HumanCount < _settings.HumanCount) _inputManager.EnableJoining();
+            if (FindTeamWithRoom() != null) _inputManager.EnableJoining();
             else _inputManager.DisableJoining();
         }
 
@@ -488,8 +499,11 @@ namespace Assets.Scripts.Match
             if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
             _phase = MatchPhase.Finished;
             GameEvents.RaiseMatchEnded(winner);
-            _flowCoroutine = StartCoroutine(RestartRoutine());
+            _flowCoroutine = _settings != null && _settings.WaitForRematch ? null : StartCoroutine(RestartRoutine());
         }
+
+        /// <summary>Revanche : même arène, mêmes joueurs, scores à zéro</summary>
+        public void StartRematch() => StartNewMatch();
 
         private IEnumerator RestartRoutine()
         {

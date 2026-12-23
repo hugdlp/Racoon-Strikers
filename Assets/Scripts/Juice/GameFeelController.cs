@@ -72,6 +72,8 @@ namespace Assets.Scripts.Juice
         [Header("Joueurs")]
         [SerializeField] private ImpactFeel dash = new(0f, 0.05f);
         [SerializeField] private ImpactFeel knockOut = new(0.1f, 0.5f);
+        [Tooltip("Joueur sonné : tir reçu ou tacle")]
+        [SerializeField] private ImpactFeel playerHit = new(0.03f, 0.15f);
 
         [Header("But")]
         [SerializeField] private ImpactFeel goal = new(0.12f, 0.8f);
@@ -128,7 +130,6 @@ namespace Assets.Scripts.Juice
 
         private readonly Dictionary<(Component owner, FxLoop loop), LoopInstance> _loops = new();
         private readonly Dictionary<GameObject, float> _lifetimeCache = new();
-        private readonly Dictionary<Transform, Vector3> _punchBaseScales = new();
         private float _nextLoopCleanup;
 
         #region Abonnements
@@ -138,6 +139,7 @@ namespace Assets.Scripts.Juice
             GameEvents.PuckBounced += OnPuckBounced;
             GameEvents.PlayerDashed += OnPlayerDashed;
             GameEvents.PlayerKnockedOut += OnPlayerKnockedOut;
+            GameEvents.PlayerHit += OnPlayerHit;
             GameEvents.GoalScored += OnGoalScored;
             GameEvents.MatchEnded += OnMatchEnded;
             GameEvents.ItemUsed += OnItemUsed;
@@ -162,6 +164,7 @@ namespace Assets.Scripts.Juice
             GameEvents.PuckBounced -= OnPuckBounced;
             GameEvents.PlayerDashed -= OnPlayerDashed;
             GameEvents.PlayerKnockedOut -= OnPlayerKnockedOut;
+            GameEvents.PlayerHit -= OnPlayerHit;
             GameEvents.GoalScored -= OnGoalScored;
             GameEvents.MatchEnded -= OnMatchEnded;
             GameEvents.ItemUsed -= OnItemUsed;
@@ -268,6 +271,13 @@ namespace Assets.Scripts.Juice
             PlayFx(FxEvent.PlayerDash, feet.position, -player.Forward, 1f, feet);
         }
 
+        private void OnPlayerHit(PlayerHitInfo info)
+        {
+            Play(playerHit);
+            Transform head = FxAnchor.Find(info.Player, FxAnchorPoint.Head);
+            PlayFx(FxEvent.PlayerHit, head != null ? head.position : info.Player.transform.position + Vector3.up * 0.5f, info.Direction, 0.6f, head != null ? head : info.Player.transform);
+        }
+
         private void OnPlayerKnockedOut(PlayerController player)
         {
             Play(knockOut);
@@ -288,8 +298,7 @@ namespace Assets.Scripts.Juice
             Vector3 puckDir = info.Puck != null ? info.Puck.Rb.linearVelocity : Vector3.zero;
             PlayFx(FxEvent.Goal, goalPoint, puckDir);
 
-            var scoreText = MatchHud.Instance != null ? MatchHud.Instance.GetScoreText(info.ScoringTeam) : null;
-            if (scoreText != null) StartCoroutine(Punch(scoreText.transform, scoreTextPunchScale, scoreTextPunchDuration));
+            if (MatchHud.Instance != null) MatchHud.Instance.PunchScore(info.ScoringTeam, scoreTextPunchScale, scoreTextPunchDuration);
         }
 
         private void OnMatchEnded(TeamState winner)
@@ -574,22 +583,5 @@ namespace Assets.Scripts.Juice
             return anchor != null ? anchor.position : fallback;
         }
         #endregion
-
-        private IEnumerator Punch(Transform target, float scale, float duration)
-        {
-            if (!_punchBaseScales.TryGetValue(target, out var baseScale))
-            {
-                baseScale = target.localScale;
-                _punchBaseScales[target] = baseScale;
-            }
-
-            for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
-            {
-                float k = 1f - t / duration;
-                target.localScale = baseScale * (1f + (scale - 1f) * k * k);
-                yield return null;
-            }
-            target.localScale = baseScale;
-        }
     }
 }

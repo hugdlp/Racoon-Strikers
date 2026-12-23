@@ -205,8 +205,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb1da098cd719cd4cb831e478776013d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.MatchMenu
-  maxHumans: 4
+  document: {fileID: 1353850786}
   rememberChoices: 1
+  teamsCamera: {fileID: 11400000, guid: faaff818b8a228640b7c51b95a44c3b9, type: 2}
+  winScreenDelay: 1.8
 --- !u!4 &111724402
 Transform:
   m_ObjectHideFlags: 0
@@ -499,7 +501,7 @@ MonoBehaviour:
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
   m_RenderPostProcessing: 1
-  m_Antialiasing: 0
+  m_Antialiasing: 2
   m_AntialiasingQuality: 2
   m_StopNaN: 0
   m_Dithering: 0
@@ -568,6 +570,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: b0a175ae7e907004ba85be9d7f31ee52, type: 2}
   - {fileID: 11400000, guid: 927f28645fb723144990cc26e1130b69, type: 2}
   - {fileID: 11400000, guid: a8d1d08ed9bc37e42804fe02c361b055, type: 2}
+  - {fileID: 11400000, guid: faaff818b8a228640b7c51b95a44c3b9, type: 2}
   mixProfile: {fileID: 11400000, guid: 5e1fe7103387f4641af99f8f439784c8, type: 2}
   togglePanelKey: 96
   nextProfileKey: 97
@@ -598,7 +601,7 @@ Light:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   m_Enabled: 1
-  serializedVersion: 12
+  serializedVersion: 13
   m_Type: 1
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 2
@@ -610,7 +613,7 @@ Light:
     m_Type: 2
     m_Resolution: -1
     m_CustomResolution: -1
-    m_Strength: 1
+    m_Strength: 0.55
     m_Bias: 0.05
     m_NormalBias: 0.4
     m_NearPlane: 0.2
@@ -650,7 +653,7 @@ Light:
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
   m_ForceVisible: 0
-  m_ShadowRadius: 0
+  m_ShapeRadius: 0
   m_ShadowAngle: 0
   m_LightUnit: 1
   m_LuxAtDistance: 1
@@ -663,7 +666,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalRotation: {x: 0.57032555, y: -0.19571894, z: 0.14219815, w: 0.7849858}
   m_LocalPosition: {x: 0, y: 3, z: -14.52}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -954,7 +957,80 @@ MonoBehaviour:
   - {fileID: 553650123114064981, guid: f9cc9cd405f010c4486e8507406c9729, type: 3}
   - {fileID: 156413169035855480, guid: e311412b87966f94a99337366ac1ef4c, type: 3}
   - {fileID: 4211867640840647439, guid: 3766c18d83e591d4f9d69ea2bc79d8b6, type: 3}
+  - {fileID: 8033129094260535267, guid: 3f3f3b419ff3309408ed98c1558364f5, type: 3}
+  - {fileID: 4211867640840647439, guid: 91ef80c099b7e724c8bd8ccc6759a6d6, type: 3}
+  - {fileID: 553650123114064981, guid: 5394637df8d7ddd44ac56845cf702fa2, type: 3}
+  - {fileID: 156413169035855480, guid: 58ce8ac344937b24c9cb23a57df58a28, type: 3}
   selected: 0
+--- !u!1 &1353850784
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1353850787}
+  - component: {fileID: 1353850786}
+  - component: {fileID: 1353850785}
+  m_Layer: 0
+  m_Name: Interface
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1353850785
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1353850784}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: be8a3136b6d5a264ea8694ae4b1f432a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.MatchHud
+  document: {fileID: 1353850786}
+--- !u!114 &1353850786
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1353850784}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 19102, guid: 0000000000000000e000000000000000, type: 0}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.dll::UnityEngine.UIElements.UIDocument
+  m_PanelSettings: {fileID: 11400000, guid: bbcfb7df1cdf1124e840d5803da4b002, type: 2}
+  m_ParentUI: {fileID: 0}
+  sourceAsset: {fileID: 9197481963319205126, guid: 75f98e51d7ed1af4fabefd97f0912e21, type: 3}
+  m_SortingOrder: 0
+  m_Position: 0
+  m_WorldSpaceSizeMode: 1
+  m_WorldSpaceWidth: 1920
+  m_WorldSpaceHeight: 1080
+  m_PivotReferenceSize: 0
+  m_Pivot: 0
+  m_WorldSpaceCollider: {fileID: 0}
+--- !u!4 &1353850787
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1353850784}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1684995639
 GameObject:
   m_ObjectHideFlags: 0
@@ -1039,6 +1115,12 @@ MonoBehaviour:
     feedbacks:
       m_PersistentCalls:
         m_Calls: []
+  playerHit:
+    hitstop: 0.03
+    shake: 0.15
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
   goal:
     hitstop: 0.12
     shake: 0.8
@@ -1054,6 +1136,55 @@ MonoBehaviour:
   matchEnd:
     hitstop: 0
     shake: 0.3
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  ultraShot:
+    hitstop: 0.28
+    shake: 0.9
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  ultraHit:
+    hitstop: 0.15
+    shake: 0.7
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  mangaContrast: 70
+  canThrow:
+    hitstop: 0
+    shake: 0.12
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  canWallHit:
+    hitstop: 0
+    shake: 0.18
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  canPlayerHit:
+    hitstop: 0.05
+    shake: 0.45
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  cartTrap:
+    hitstop: 0.05
+    shake: 0.4
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  firecrackerBeforeExplosion:
+    hitstop: 0.09
+    shake: 0
+    feedbacks:
+      m_PersistentCalls:
+        m_Calls: []
+  firecrackerExplosion:
+    hitstop: 0
+    shake: 0.85
     feedbacks:
       m_PersistentCalls:
         m_Calls: []
@@ -1084,14 +1215,13 @@ GameObject:
   - component: {fileID: 1920635066}
   - component: {fileID: 1920635065}
   - component: {fileID: 1920635064}
-  - component: {fileID: 1920635068}
   m_Layer: 5
   m_Name: Canvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &1920635064
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1150,6 +1280,7 @@ Canvas:
   m_OverridePixelPerfect: 0
   m_SortingBucketNormalizedSize: 0
   m_VertexColorAlwaysGammaSpace: 0
+  m_UseReflectionProbes: 0
   m_AdditionalShaderChannelsFlag: 0
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
@@ -1175,24 +1306,6 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
---- !u!114 &1920635068
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1920635063}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: be8a3136b6d5a264ea8694ae4b1f432a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.MatchHud
-  scoreTexts:
-  - {fileID: 936200563}
-  - {fileID: 312783448}
-  pointsCanvas: {fileID: 949448045}
-  timerText: {fileID: 0}
-  messageText: {fileID: 0}
 --- !u!1 &1962445397
 GameObject:
   m_ObjectHideFlags: 0
@@ -1243,6 +1356,7 @@ MonoBehaviour:
       m_Interactions: 
       m_SingletonActionBindings: []
       m_Flags: 0
+      m_Priority: 0
     m_Reference: {fileID: 0}
   m_PlayerPrefab: {fileID: 3457388693493309376, guid: dce5d4620a8b0a246b37c3359a32c00c, type: 3}
   m_SplitScreen: 0
@@ -1422,3 +1536,4 @@ SceneRoots:
   - {fileID: 1684995641}
   - {fileID: 2002298775}
   - {fileID: 111724402}
+  - {fileID: 1353850787}

@@ -1,0 +1,365 @@
+{
+"base": "Impasse.fbx",
+"objets": [
+{
+"nom": "Atelier_Droite_Details",
+"x": 31.6626,
+"z": -4.7212,
+"ry": -120.0
+},
+{
+"nom": "Atelier_Droite_Details",
+"x": 19.92,
+"z": -4.74,
+"ry": -180.0
+},
+{
+"nom": "Atelier_Droite_Murs",
+"x": 31.6626,
+"z": -4.7212,
+"ry": -120.0
+},
+{
+"nom": "Atelier_Droite_Murs",
+"x": 19.92,
+"z": -4.74,
+"ry": -180.0
+},
+{
+"nom": "Atelier_Droite_Toit",
+"x": 31.6626,
+"z": -4.7212,
+"ry": -120.0
+},
+{
+"nom": "Atelier_Droite_Toit",
+"x": 19.92,
+"z": -4.74,
+"ry": -180.0
+},
+{
+"nom": "Atelier_Droite_Tuiles",
+"x": 31.6626,
+"z": -4.7212,
+"ry": -120.0
+},
+{
+"nom": "Atelier_Droite_Tuiles",
+"x": 19.92,
+"z": -4.74,
+"ry": -180.0
+},
+{
+"nom": "Bar_Droite_Details",
+"x": 4.66,
+"z": -5.48,
+"ry": -180.0
+},
+{
+"nom": "Bar_Droite_Details",
+"x": -6.5562,
+"z": -1.5957,
+"ry": -60.0
+},
+{
+"nom": "Bar_Droite_Murs",
+"x": 4.66,
+"z": -5.48,
+"ry": -180.0
+},
+{
+"nom": "Bar_Droite_Murs",
+"x": -6.5562,
+"z": -1.5957,
+"ry": -60.0
+},
+{
+"nom": "Bar_Droite_Toit",
+"x": 4.66,
+"z": -5.48,
+"ry": -180.0
+},
+{
+"nom": "Bar_Droite_Toit",
+"x": -6.5562,
+"z": -1.5957,
+"ry": -60.0
+},
+{
+"nom": "Bar_Droite_Tuiles",
+"x": 4.66,
+"z": -5.48,
+"ry": -180.0
+},
+{
+"nom": "Bar_Droite_Tuiles",
+"x": -6.5562,
+"z": -1.5957,
+"ry": -60.0
+},
+{
+"nom": "Bat_ButGauche_Details",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Bat_ButGauche_Murs",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Bat_ButGauche_Toit",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Bat_ButGauche_Tuiles",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Boutique_ButDroite_Details",
+"x": 17.3906,
+"z": 3.4587,
+"ry": -120.0
+},
+{
+"nom": "Boutique_ButDroite_Murs",
+"x": 17.3906,
+"z": 3.4587,
+"ry": -120.0
+},
+{
+"nom": "Boutique_ButDroite_Toit",
+"x": 17.3906,
+"z": 3.4587,
+"ry": -120.0
+},
+{
+"nom": "Boutique_ButDroite_Tuiles",
+"x": 17.3906,
+"z": 3.4587,
+"ry": -120.0
+},
+{
+"nom": "Cage_Gauche",
+"x": -0.0,
+"z": -0.15,
+"ry": 90.0
+},
+{
+"nom": "Chaise_Papet",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Cour_Gauche_Murs",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Cour_Mur_Usure",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Enseigne_BAR",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Entrepot_Droite_Details",
+"x": 0.4399,
+"z": 24.6181,
+"ry": 60.0
+},
+{
+"nom": "Entrepot_Droite_Murs",
+"x": 0.4399,
+"z": 24.6181,
+"ry": 60.0
+},
+{
+"nom": "Entrepot_Droite_Toit",
+"x": 0.4399,
+"z": 24.6181,
+"ry": 60.0
+},
+{
+"nom": "Entrepot_Droite_Tuiles",
+"x": 0.4399,
+"z": 24.6181,
+"ry": 60.0
+},
+{
+"nom": "Immeuble_Gauche_Details",
+"x": -8.8924,
+"z": 20.8379,
+"ry": -60.0
+},
+{
+"nom": "Immeuble_Gauche_Murs",
+"x": -8.8924,
+"z": 20.8379,
+"ry": -60.0
+},
+{
+"nom": "Immeuble_Gauche_Toit",
+"x": -8.8924,
+"z": 20.8379,
+"ry": -60.0
+},
+{
+"nom": "Immeuble_Gauche_Tuiles",
+"x": -8.8924,
+"z": 20.8379,
+"ry": -60.0
+},
+{
+"nom": "Jardin_Gravier",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Jardin_Sol",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Lettres_BAR_A",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Lettres_BAR_B",
+"x": -1.4654,
+"z": 1.0361,
+"ry": -30.0
+},
+{
+"nom": "Lierre_Mur",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Lierre_Tiges",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Maison_BasDroite_Details",
+"x": 6.6259,
+"z": 8.9744,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasDroite_Murs",
+"x": 6.6259,
+"z": 8.9744,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasDroite_Toit",
+"x": 6.6259,
+"z": 8.9744,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasDroite_Tuiles",
+"x": 6.6259,
+"z": 8.9744,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasGauche_Details",
+"x": -9.405,
+"z": 17.6272,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasGauche_Murs",
+"x": -9.405,
+"z": 17.6272,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasGauche_Toit",
+"x": -9.405,
+"z": 17.6272,
+"ry": 30.0
+},
+{
+"nom": "Maison_BasGauche_Tuiles",
+"x": -9.405,
+"z": 17.6272,
+"ry": 30.0
+},
+{
+"nom": "Maison_HautGauche_Details",
+"x": -17.61,
+"z": 1.761,
+"ry": 90.0
+},
+{
+"nom": "Maison_HautGauche_Murs",
+"x": -17.61,
+"z": 1.761,
+"ry": 90.0
+},
+{
+"nom": "Maison_HautGauche_Toit",
+"x": -17.61,
+"z": 1.761,
+"ry": 90.0
+},
+{
+"nom": "Maison_HautGauche_Tuiles",
+"x": -17.61,
+"z": 1.761,
+"ry": 90.0
+},
+{
+"nom": "Olivier_Feuillage",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Olivier_Tronc",
+"x": -4.0599,
+"z": 8.868,
+"ry": -60.0
+},
+{
+"nom": "Tour_Droite_Details",
+"x": 4.9428,
+"z": 17.216,
+"ry": 60.0
+},
+{
+"nom": "Tour_Droite_Murs",
+"x": 4.9428,
+"z": 17.216,
+"ry": 60.0
+},
+{
+"nom": "Tour_Droite_Toit",
+"x": 4.9428,
+"z": 17.216,
+"ry": 60.0
+}
+]
+}

@@ -9,7 +9,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
 using Object = UnityEngine.Object;
 
 namespace Assets.Scripts.EditorTools
@@ -19,7 +18,7 @@ namespace Assets.Scripts.EditorTools
     /// - prefabs du dossier des arènes : ajoute le MatchController (mode d'après le nombre de buts et de points d'apparition)
     ///   et, s'il manque, l'ArenaDefinition (buts, point d'engagement) ;
     /// - scène : remplace l'ancien MatchController par un ArenaLoader (liste des arènes, celle qui était utilisée est choisie)
-    ///   et un MatchHud (textes de score, temps, messages), puis retire l'arène posée dans la scène.
+    ///   (l'interface s'installe à part, voir GameUISetup), puis retire l'arène posée dans la scène.
     /// Se lance toute seule quand l'ancien câblage est détecté. Idempotente.
     /// </summary>
     [InitializeOnLoad]
@@ -156,32 +155,8 @@ namespace Assets.Scripts.EditorTools
                 var old = ReadLegacyFields(scene, match);
                 var objects = old != null ? SceneObjectsByFileId(scene) : null;
 
-                // Affichage : il reste dans la scène
-                var hud = FindInScene<MatchHud>(scene);
-                if (hud == null) hud = Undo.AddComponent<MatchHud>(host);
-                if (old != null)
-                {
-                    var serializedHud = new SerializedObject(hud);
-                    var texts = serializedHud.FindProperty("scoreTexts");
-                    if (texts.arraySize == 0)
-                    {
-                        var resolved = old.ScoreTexts.Select(id => Resolve<Text>(objects, id)).ToList();
-                        while (resolved.Count > 0 && resolved[^1] == null) resolved.RemoveAt(resolved.Count - 1);
-                        foreach (var text in resolved)
-                        {
-                            texts.InsertArrayElementAtIndex(texts.arraySize);
-                            texts.GetArrayElementAtIndex(texts.arraySize - 1).objectReferenceValue = text;
-                        }
-                    }
-                    SetIfEmpty(serializedHud, "pointsCanvas", Resolve<CanvasGroup>(objects, old.PointsCanvas));
-                    SetIfEmpty(serializedHud, "timerText", Resolve<Text>(objects, old.TimerText));
-                    SetIfEmpty(serializedHud, "messageText", Resolve<Text>(objects, old.MessageText));
-                    serializedHud.ApplyModifiedProperties();
-                    log.Add(texts.arraySize > 0
-                        ? $"{host.name} : MatchHud ajouté avec {texts.arraySize} texte(s) de score."
-                        : $"{host.name} : MatchHud ajouté, sans texte de score retrouvé (scène déjà réenregistrée ?) : rebranche-les dessus.");
-                }
-                else log.Add($"{host.name} : MatchHud ajouté, ancien câblage illisible (scène jamais sauvegardée ?) : rebranche les textes de score dessus.");
+                // Affichage : interface commune (menus et HUD) dans la scène, à la place des anciens textes du Canvas
+                if (FindInScene<MatchHud>(scene) == null) log.Add($"{host.name} : installer l'interface (Raccoon Strikers > Interface > Installer l'interface).");
 
                 // Liste des arènes, avec celle qui était utilisée
                 var loader = FindInScene<ArenaLoader>(scene);
@@ -259,12 +234,6 @@ namespace Assets.Scripts.EditorTools
 
         private static T FindInScene<T>(Scene scene) where T : Component =>
             scene.GetRootGameObjects().Select(r => r.GetComponentInChildren<T>(true)).FirstOrDefault(c => c != null);
-
-        private static void SetIfEmpty(SerializedObject serialized, string property, Object value)
-        {
-            var field = serialized.FindProperty(property);
-            if (value != null && field.objectReferenceValue == null) field.objectReferenceValue = value;
-        }
         #endregion
 
         #region Lecture de l'ancien câblage
@@ -273,10 +242,6 @@ namespace Assets.Scripts.EditorTools
         {
             public string ArenaGuid;
             public long ArenaFileId;
-            public readonly List<long> ScoreTexts = new();
-            public long PointsCanvas;
-            public long TimerText;
-            public long MessageText;
         }
 
         private static LegacyFields ReadLegacyFields(Scene scene, MatchController match)
@@ -292,31 +257,18 @@ namespace Assets.Scripts.EditorTools
             int end = yaml.IndexOf("\n--- ", start, StringComparison.Ordinal);
             string block = yaml.Substring(start, (end < 0 ? yaml.Length : end) - start);
 
-            var fields = new LegacyFields
-            {
-                PointsCanvas = SceneFileId(block, "pointsCanvas"),
-                TimerText = SceneFileId(block, "timerText"),
-                MessageText = SceneFileId(block, "messageText"),
-            };
+            var fields = new LegacyFields();
             var arena = Reference(block, "arenaDefinition");
             if (arena.Success)
             {
                 fields.ArenaFileId = arena.Groups[2].Success ? 0 : long.Parse(arena.Groups[1].Value);
                 fields.ArenaGuid = arena.Groups[2].Success ? arena.Groups[2].Value : null;
             }
-            foreach (System.Text.RegularExpressions.Match text in Regex.Matches(block, @"^\s+scoreText: \{fileID: (-?\d+)", RegexOptions.Multiline))
-                fields.ScoreTexts.Add(long.Parse(text.Groups[1].Value));
             return fields;
         }
 
         private static System.Text.RegularExpressions.Match Reference(string block, string key) =>
             Regex.Match(block, $@"^\s+{key}: \{{fileID: (-?\d+)(?:, guid: ([0-9a-f]{{32}}))?", RegexOptions.Multiline);
-
-        private static long SceneFileId(string block, string key)
-        {
-            var reference = Reference(block, key);
-            return reference.Success && !reference.Groups[2].Success ? long.Parse(reference.Groups[1].Value) : 0;
-        }
 
         /// <summary>Objets de la scène par identifiant dans le fichier (objets d'instances de prefab compris)</summary>
         private static Dictionary<ulong, Object> SceneObjectsByFileId(Scene scene)

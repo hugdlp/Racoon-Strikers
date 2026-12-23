@@ -1,0 +1,105 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:rs="Assets.Scripts.Menus">
+  <Style src="GameUI.uss" />
+  <ui:VisualElement name="root" class="root" picking-mode="Ignore">
+    <ui:VisualElement name="background" class="fill background" />
+    <ui:VisualElement name="snapshot" class="fill snapshot"><ui:VisualElement class="fill veil" picking-mode="Ignore" /></ui:VisualElement>
+    <ui:VisualElement name="stage" class="stage" picking-mode="Ignore">
+    <ui:VisualElement name="hud" class="screen" picking-mode="Ignore">
+      <ui:VisualElement name="score" class="score" picking-mode="Ignore" />
+      <ui:Label name="timer" text="2:25" class="timer" picking-mode="Ignore" />
+      <ui:Label name="message" text="SUDDEN DEATH" class="message" picking-mode="Ignore" />
+      <ui:VisualElement name="goal-box" class="goal-box" picking-mode="Ignore"><ui:Label name="goal" text="GOAL" class="goal" picking-mode="Ignore" /></ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="title" class="screen" picking-mode="Ignore">
+      <ui:Label name="logo-top" text="RACCOON" class="logo" style="left: 96px; top: 176px; width: 760px; height: 100px; " picking-mode="Ignore" />
+      <ui:Label name="logo-bottom" text="STRIKERS" class="logo logo-second" style="left: 150px; top: 270px; width: 760px; height: 100px; " picking-mode="Ignore" />
+      <rs:JaggedCard name="title-0" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 890px; top: 282px; width: 300px; height: 56px; "><ui:Label name="title-0-text" text="GAME" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="title-1" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 890px; top: 362px; width: 300px; height: 56px; "><ui:Label name="title-1-text" text="SETTINGS" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="title-2" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 890px; top: 442px; width: 300px; height: 56px; "><ui:Label name="title-2-text" text="CREDITS" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="title-3" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 890px; top: 522px; width: 300px; height: 56px; "><ui:Label name="title-3-text" text="QUIT" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="cards" class="screen" picking-mode="Ignore">
+      <rs:JaggedCard name="card-0" shape="Card" seed="1" class="card" style="left: 202px; top: 122px; width: 186px; height: 246px; "><ui:Label name="card-0-title" text="PRESS&#10;TO JOIN" class="card-title" picking-mode="Ignore" /><ui:Label name="card-0-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="card-1" shape="Card" seed="2" class="card" style="left: 428px; top: 120px; width: 186px; height: 246px; "><ui:Label name="card-1-title" text="PRESS&#10;TO JOIN" class="card-title" picking-mode="Ignore" /><ui:Label name="card-1-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="card-2" shape="Card" seed="3" class="card" style="left: 654px; top: 122px; width: 186px; height: 246px; "><ui:Label name="card-2-title" text="PRESS&#10;TO JOIN" class="card-title" picking-mode="Ignore" /><ui:Label name="card-2-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="card-3" shape="Card" seed="4" class="card" style="left: 880px; top: 120px; width: 186px; height: 246px; "><ui:Label name="card-3-title" text="PRESS&#10;TO JOIN" class="card-title" picking-mode="Ignore" /><ui:Label name="card-3-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="join" class="screen" picking-mode="Ignore">
+      <rs:JaggedCard name="band" shape="Band" shadow="9" class="abs" style="left: -640px; top: 384px; width: 2560px; height: 124px; " />
+      <ui:Label name="begin" text="PRESS + TO BEGIN" class="begin" picking-mode="Ignore" />
+      <rs:JaggedCard name="bots" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 390px; top: 540px; width: 500px; height: 52px; "><ui:Label name="bots-label" text="" class="row-label" style="width: 0px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="bots-left" text="◀" class="arrow" /><ui:Label name="bots-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="bots-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="level" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 390px; top: 594px; width: 500px; height: 52px; "><ui:Label name="level-label" text="" class="row-label" style="width: 0px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="level-left" text="◀" class="arrow" /><ui:Label name="level-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="level-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <ui:Label name="join-hint" text="PRESS ANY BUTTON TO JOIN" class="hint" picking-mode="Ignore" />
+    </ui:VisualElement>
+    <ui:VisualElement name="mode" class="screen" picking-mode="Ignore">
+      <ui:Label name="mode-heading" text="GAME MODE" class="heading" picking-mode="Ignore" />
+      <rs:JaggedCard name="mode-0" shape="Tile" seed="3" shadow="6" class="tile" style="left: 374px; top: 464px; width: 214px; height: 152px; " ><ui:VisualElement name="mode-0-image" class="tile-image" picking-mode="Ignore" /><ui:Label name="mode-0-text" text="FFA" class="tile-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="mode-1" shape="Tile" seed="4" shadow="6" class="tile" style="left: 692px; top: 464px; width: 214px; height: 152px; " ><ui:VisualElement name="mode-1-image" class="tile-image" picking-mode="Ignore" /><ui:Label name="mode-1-text" text="TEAMS" class="tile-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <ui:Label name="mode-0-label" text="FFA" class="tile-label" style="left: 331px; top: 632px; width: 300px; height: 40px; " picking-mode="Ignore" />
+      <ui:Label name="mode-1-label" text="TEAMS" class="tile-label" style="left: 649px; top: 632px; width: 300px; height: 40px; " picking-mode="Ignore" />
+    </ui:VisualElement>
+    <ui:VisualElement name="teams" class="screen" picking-mode="Ignore">
+      <ui:Label name="teams-heading" text="PICK TEAMS" class="heading" picking-mode="Ignore" />
+      <rs:JaggedCard name="team-0" shape="Tile" seed="5" class="team-panel" style="left: 48px; top: 448px; width: 240px; height: 236px; "><ui:Label name="team-0-name" text="BLUE" class="team-name" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="team-1" shape="Tile" seed="6" class="team-panel" style="left: 992px; top: 448px; width: 240px; height: 236px; "><ui:Label name="team-1-name" text="RED" class="team-name" picking-mode="Ignore" /></rs:JaggedCard>
+      <ui:Label name="teams-left" text="◀" class="big-arrow" style="left: 398px; top: 540px; width: 60px; height: 60px; " picking-mode="Ignore" />
+      <ui:Label name="teams-right" text="▶" class="big-arrow" style="left: 822px; top: 540px; width: 60px; height: 60px; " picking-mode="Ignore" />
+      <rs:JaggedCard name="pick-0" shape="Tile" seed="7" shadow="5" class="pick" style="left: 565px; top: 518px; width: 150px; height: 76px; "><ui:Label name="pick-0-text" text="P1" class="pick-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="pick-1" shape="Tile" seed="8" shadow="5" class="pick" style="left: 565px; top: 518px; width: 150px; height: 76px; "><ui:Label name="pick-1-text" text="P2" class="pick-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="pick-2" shape="Tile" seed="9" shadow="5" class="pick" style="left: 565px; top: 518px; width: 150px; height: 76px; "><ui:Label name="pick-2-text" text="P3" class="pick-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="pick-3" shape="Tile" seed="10" shadow="5" class="pick" style="left: 565px; top: 518px; width: 150px; height: 76px; "><ui:Label name="pick-3-text" text="P4" class="pick-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="teams-go" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 490px; top: 528px; width: 300px; height: 56px; "><ui:Label name="teams-go-text" text="CONTINUE" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="maps" class="screen" picking-mode="Ignore">
+      <ui:Label name="maps-heading" text="MAPS" class="heading" picking-mode="Ignore" />
+      <rs:JaggedCard name="map-0" shape="Tile" seed="11" shadow="6" class="tile" style="left: 40px; top: 474px; width: 350px; height: 190px; " ><ui:VisualElement name="map-0-image" class="tile-image" picking-mode="Ignore" /><ui:Label name="map-0-text" text="" class="tile-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="map-2" shape="Tile" seed="12" shadow="6" class="tile" style="left: 890px; top: 474px; width: 350px; height: 190px; " ><ui:VisualElement name="map-2-image" class="tile-image" picking-mode="Ignore" /><ui:Label name="map-2-text" text="" class="tile-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="map-1" shape="Tile" seed="13" shadow="6" class="tile" style="left: 436px; top: 456px; width: 408px; height: 226px; " ><ui:VisualElement name="map-1-image" class="tile-image" picking-mode="Ignore" /><ui:Label name="map-1-text" text="" class="tile-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <ui:Label name="maps-left" text="◀" class="big-arrow" style="left: 388px; top: 540px; width: 50px; height: 60px; " />
+      <ui:Label name="maps-right" text="▶" class="big-arrow" style="left: 842px; top: 540px; width: 50px; height: 60px; " />
+    </ui:VisualElement>
+    <ui:VisualElement name="ready" class="screen" picking-mode="Ignore">
+      <ui:Label name="ready-heading" text="READY" class="heading" picking-mode="Ignore" />
+      <rs:JaggedCard name="modifiers-tile" shape="Tile" seed="14" shadow="6" class="tile" style="left: 106px; top: 462px; width: 214px; height: 146px; "><ui:Label name="modifiers-summary" text="" class="summary" picking-mode="Ignore" /></rs:JaggedCard>
+      <ui:Label name="modifiers-label" text="MODIFIERS" class="tile-label" style="left: 63px; top: 622px; width: 300px; height: 40px; " picking-mode="Ignore" />
+      <rs:JaggedCard name="fight" shape="Slash" shadow="9" class="abs" style="left: 560px; top: 496px; width: 1400px; height: 124px; "><ui:Label name="fight-text" text="FIGHT!" class="fight-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="modifiers" class="screen" picking-mode="Ignore">
+      <ui:Label name="modifiers-heading" text="MODIFIERS" class="heading heading-top" picking-mode="Ignore" />
+      <rs:JaggedCard name="mod-0" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 240px; width: 1000px; height: 52px; "><ui:Label name="mod-0-label" text="WIN" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="mod-0-left" text="◀" class="arrow" /><ui:Label name="mod-0-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="mod-0-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="mod-1" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 318px; width: 1000px; height: 52px; "><ui:Label name="mod-1-label" text="ITEMS" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="mod-1-left" text="◀" class="arrow" /><ui:Label name="mod-1-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="mod-1-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="mod-2" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 396px; width: 1000px; height: 52px; "><ui:Label name="mod-2-label" text="PHYSICS" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="mod-2-left" text="◀" class="arrow" /><ui:Label name="mod-2-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="mod-2-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="mod-3" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 474px; width: 1000px; height: 52px; "><ui:Label name="mod-3-label" text="CAMERA" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="mod-3-left" text="◀" class="arrow" /><ui:Label name="mod-3-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="mod-3-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="settings" class="screen" picking-mode="Ignore">
+      <ui:Label name="settings-heading" text="SETTINGS" class="heading heading-top" picking-mode="Ignore" />
+      <rs:JaggedCard name="set-0" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 260px; width: 1000px; height: 52px; "><ui:Label name="set-0-label" text="VOLUME" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="set-0-left" text="◀" class="arrow" /><ui:Label name="set-0-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="set-0-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="set-1" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="row" style="left: 140px; top: 338px; width: 1000px; height: 52px; "><ui:Label name="set-1-label" text="FULLSCREEN" class="row-label" style="width: 360px;" picking-mode="Ignore" /><ui:VisualElement class="row-value-box"><ui:Label name="set-1-left" text="◀" class="arrow" /><ui:Label name="set-1-value" text="-" class="row-value" picking-mode="Ignore" /><ui:Label name="set-1-right" text="▶" class="arrow" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="set-2" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 440px; top: 436px; width: 400px; height: 56px; "><ui:Label name="set-2-text" text="CONTROLS" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="credits" class="screen" picking-mode="Ignore">
+      <ui:Label name="credits-heading" text="CREDITS" class="heading heading-top" picking-mode="Ignore" />
+      <ui:Label name="credits-text" text="" class="credits-text" picking-mode="Ignore" />
+    </ui:VisualElement>
+    <ui:VisualElement name="controls" class="screen" picking-mode="Ignore">
+      <ui:Label name="controls-heading" text="CONTROLS" class="heading heading-top" picking-mode="Ignore" />
+      <rs:JaggedCard name="controls-panel" shape="Tile" seed="15" shadow="9" class="abs" style="left: 240px; top: 196px; width: 800px; height: 384px; "><ui:VisualElement class="control-row"><ui:Label name="control-0-name" text="MOVE" class="control-name" picking-mode="Ignore" /><ui:Label name="control-0-pad" text="" class="control-key" picking-mode="Ignore" /><ui:Label name="control-0-keyboard" text="" class="control-key" picking-mode="Ignore" /></ui:VisualElement><ui:VisualElement class="control-row"><ui:Label name="control-1-name" text="DASH" class="control-name" picking-mode="Ignore" /><ui:Label name="control-1-pad" text="" class="control-key" picking-mode="Ignore" /><ui:Label name="control-1-keyboard" text="" class="control-key" picking-mode="Ignore" /></ui:VisualElement><ui:VisualElement class="control-row"><ui:Label name="control-2-name" text="SHOOT" class="control-name" picking-mode="Ignore" /><ui:Label name="control-2-pad" text="" class="control-key" picking-mode="Ignore" /><ui:Label name="control-2-keyboard" text="" class="control-key" picking-mode="Ignore" /></ui:VisualElement><ui:VisualElement class="control-row"><ui:Label name="control-3-name" text="OBJECT" class="control-name" picking-mode="Ignore" /><ui:Label name="control-3-pad" text="" class="control-key" picking-mode="Ignore" /><ui:Label name="control-3-keyboard" text="" class="control-key" picking-mode="Ignore" /></ui:VisualElement></rs:JaggedCard>
+      <rs:JaggedCard name="got-it" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 510px; top: 614px; width: 260px; height: 56px; "><ui:Label name="got-it-text" text="GOT IT" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="pause" class="screen" picking-mode="Ignore">
+      <ui:Label name="pause-heading" text="PAUSE" class="heading heading-top" picking-mode="Ignore" />
+      <rs:JaggedCard name="pause-0" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 900px; top: 476px; width: 320px; height: 54px; "><ui:Label name="pause-0-text" text="RESUME" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="pause-1" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 900px; top: 542px; width: 320px; height: 54px; "><ui:Label name="pause-1-text" text="CONTROLS" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="pause-2" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 900px; top: 608px; width: 320px; height: 54px; "><ui:Label name="pause-2-text" text="QUIT" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:VisualElement name="win" class="screen" picking-mode="Ignore">
+      <ui:Label name="win-heading" text="RED TEAM&#10;WINS" class="win-heading" picking-mode="Ignore" />
+      <ui:VisualElement class="winners" picking-mode="Ignore"><rs:JaggedCard name="winner-0" shape="Card" seed="21" class="winner"><ui:Label name="winner-0-title" text="" class="card-title" picking-mode="Ignore" /><ui:Label name="winner-0-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard><rs:JaggedCard name="winner-1" shape="Card" seed="22" class="winner"><ui:Label name="winner-1-title" text="" class="card-title" picking-mode="Ignore" /><ui:Label name="winner-1-info" text="" class="card-info" picking-mode="Ignore" /></rs:JaggedCard></ui:VisualElement>
+      <rs:JaggedCard name="win-0" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 860px; top: 500px; width: 380px; height: 52px; "><ui:Label name="win-0-text" text="NEW GAME" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="win-1" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 860px; top: 562px; width: 380px; height: 52px; "><ui:Label name="win-1-text" text="CHANGE MAP" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+      <rs:JaggedCard name="win-2" shape="Tag" shadow="0" stroke="0" fill="#00000000" class="option" style="left: 860px; top: 624px; width: 380px; height: 52px; "><ui:Label name="win-2-text" text="BACK TO MENU" class="option-text" picking-mode="Ignore" /></rs:JaggedCard>
+    </ui:VisualElement>
+    <ui:Label name="back" text="◀ BACK" class="back" />
+    </ui:VisualElement>
+  </ui:VisualElement>
+</ui:UXML>

@@ -129,8 +129,9 @@ namespace Assets.Scripts.Items
             _pickups.RemoveAll(p => p == null);
             EnsureGauges();
 
-            // F6 (_forceSpawn) fait apparaître ses objets même quand l'apparition normale est coupée (N du mode test)
-            if (config.itemsEnabled && (NaturalSpawns || _forceSpawn) && _match.Phase == MatchPhase.Playing) FillGauges(config);
+            // F6 (_forceSpawn) fait apparaître ses objets même quand l'apparition normale est coupée (N du mode test) ;
+            // le mode test garde ses objets même si le menu les a désactivés
+            if (config.itemsEnabled && (_match.ItemsEnabled || _match.IsItemTest) && (NaturalSpawns || _forceSpawn) && _match.Phase == MatchPhase.Playing) FillGauges(config);
             CollectPickups(config);
         }
 

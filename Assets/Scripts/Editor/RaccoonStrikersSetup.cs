@@ -30,6 +30,7 @@ namespace Assets.Scripts.EditorTools
         private static readonly string[] CameraPresetPaths =
         {
             CameraFolder + "/Camera_Strikers.asset", CameraFolder + "/Camera_BoomerangFu.asset", CameraFolder + "/Camera_BrawlStars.asset",
+            CameraFolder + "/Camera_Impasse.asset",
         };
         private const string CameraMixPath = CameraFolder + "/Camera_Melange.asset";
         private const string EtfxRoot = "Assets/Epic Toon FX/Prefabs/";
@@ -273,6 +274,14 @@ namespace Assets.Scripts.EditorTools
                     pitch = 57f, yaw = 0f, orthographic = false, fieldOfView = 38f, puckWeight = 0.45f, padding = 2f, minSize = 5.5f, maxSize = 5.5f,
                     lookAhead = 0.15f, arenaAnchor = 0f, arenaZoom = 0f, zoomOutToArena = false, followSmoothTime = 0.15f, zoomSmoothTime = 0.3f,
                 });
+            CreateCameraProfile(CameraPresetPaths[3], "Impasse",
+                "Vue de la map Impasse : plongée en perspective, presque centrée sur le terrain, zoom proche du max ; on voit la rue autour des blocs.",
+                new CameraProfileData
+                {
+                    pitch = 58f, yaw = 0f, orthographic = false, fieldOfView = 55f, puckWeight = 0.4f, padding = 2.5f, minSize = 7.4f, maxSize = 8.0f,
+                    lookAhead = 0.1f, arenaAnchor = 0.85f, arenaZoom = 0.6f, zoomOutToArena = false, followSmoothTime = 0.3f, zoomSmoothTime = 0.5f,
+                    clampToBounds = false,
+                });
 
             if (AssetDatabase.LoadAssetAtPath<CameraProfile>(CameraMixPath) == null)
             {
@@ -338,7 +347,7 @@ namespace Assets.Scripts.EditorTools
             }
             if (loader != null) AddMissingToList(loader, "arenas", ArenaTools.ProjectArenas().Where(a => a.GetComponent<MatchController>() != null));
             if (Object.FindAnyObjectByType<MatchHud>() == null)
-                Debug.LogWarning("[Raccoon Strikers] Pas de MatchHud dans la scène : ajoutez-le (sur le Canvas par exemple) pour afficher les scores et les messages.");
+                Debug.LogWarning("[Raccoon Strikers] Pas de MatchHud dans la scène : Raccoon Strikers > Interface > Installer l'interface.");
             if (Object.FindAnyObjectByType<MatchMenu>() == null)
             {
                 var go = new GameObject("Menu");
@@ -417,7 +426,18 @@ namespace Assets.Scripts.EditorTools
         #region FX
         private static void CreateDefaultFxLibrary()
         {
-            if (AssetDatabase.LoadAssetAtPath<FxLibrary>(FxLibraryPath) != null) return;
+            var existing = AssetDatabase.LoadAssetAtPath<FxLibrary>(FxLibraryPath);
+            if (existing != null)
+            {
+                // Bibliothèque déjà là (retouchée à la main) : seuls les emplacements ajoutés depuis reçoivent leur effet, s'ils sont vides
+                existing.EnsureAllSlots();
+                if (existing.Get(FxEvent.PlayerHit).prefabs.Count == 0)
+                {
+                    SetEvent(existing, FxEvent.PlayerHit, "Combat/Brawling/Soft/Radial/SoftRadialPunchLight");
+                    EditorUtility.SetDirty(existing);
+                }
+                return;
+            }
 
             var library = ScriptableObject.CreateInstance<FxLibrary>();
             library.EnsureAllSlots();
@@ -430,6 +450,7 @@ namespace Assets.Scripts.EditorTools
             SetEvent(library, FxEvent.PuckBounce, "Combat/Explosions (Misc)/HitDustExplosion");
             SetEvent(library, FxEvent.PlayerDash, "Environment/Smoke/White/SmokeBurstWhiteSoft");
             SetEvent(library, FxEvent.PlayerKnockOut, "Combat/Explosions (Misc)/StunStarExplosion", "Combat/Explosions (Text)/Bang");
+            SetEvent(library, FxEvent.PlayerHit, "Combat/Brawling/Soft/Radial/SoftRadialPunchLight");
             SetEvent(library, FxEvent.Goal, "Environment/Confetti/Blast/ConfettiBlastRainbow", "Combat/Explosions (Text)/Boom");
             SetEvent(library, FxEvent.MatchWin, "Environment/Confetti/Shower/ConfettiShowerRainbow");
 

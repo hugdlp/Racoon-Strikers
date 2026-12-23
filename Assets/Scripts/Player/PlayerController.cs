@@ -12,12 +12,19 @@ using UnityEngine.InputSystem;
 
 namespace Assets.Scripts.Player
 {
-    public enum PlayerState { Default, Dashing, Charging, Shooting, Gliding, Straff, KO }
+    /// <summary>
+    /// États du joueur. <see cref="Hit"/> = sonné (tir reçu ou tacle) : court, repoussé, ne peut rien faire.
+    /// <see cref="KO"/> = mis KO par un palet rapide : long, immobile. KO prime sur Hit, les deux interrompent l'action en cours.
+    /// </summary>
+    public enum PlayerState { Default, Dashing, Charging, Shooting, Gliding, Straff, KO, Hit }
 
     public class PlayerController : MonoBehaviour
     {
         /// <summary>Tous les joueurs actifs (humains et bots)</summary>
         public static readonly List<PlayerController> All = new();
+
+        /// <summary>Règle du mode de jeu (posée par le MatchController) : les coéquipiers peuvent-ils se sonner / se mettre KO ?</summary>
+        public static bool FriendlyFire = true;
 
         [Header("Settings")]
         /// <summary>Vitesse de déplacement normale</summary>
@@ -61,6 +68,20 @@ namespace Assets.Scripts.Player
         /// <summary>Temps minimum entre deux tirs</summary>
         [SerializeField] private float shootCooldown = 0.3f;
 
+        [Header("Contacts (joueur sonné)")]
+        /// <summary>Durée pendant laquelle un joueur sonné (coup de queue, tacle) ne peut rien faire</summary>
+        [SerializeField] private float hitStunTime = 0.4f;
+        /// <summary>Portée du coup de queue (tir) : les autres joueurs à moins de cette distance (monde) sont sonnés</summary>
+        [SerializeField] private float swingRadius = 1f;
+        /// <summary>Vitesse de recul d'un joueur sonné par un coup de queue</summary>
+        [SerializeField] private float swingKnockback = 6f;
+        /// <summary>Vitesse de recul d'un joueur percuté par un dash ou une glissade</summary>
+        [SerializeField] private float tackleKnockback = 8f;
+        /// <summary>Vitesse minimale du dash / de la glissade (vers la cible) pour sonner un joueur percuté</summary>
+        [SerializeField] private float tackleMinSpeed = 6f;
+        /// <summary>Freinage du recul d'un joueur sonné (par seconde) : plus bas = il glisse plus loin (jusqu'au palet)</summary>
+        [SerializeField] private float hitBrake = 5f;
+
         [Header("References")]
         [SerializeField] private ShootTriggerController shootTrigger;
         [SerializeField] private DashTriggerController dashTrigger;
@@ -82,16 +103,19 @@ namespace Assets.Scripts.Player
         private float _aimElapsedTime;
         private float _nextDashTime;
         private float _nextShootTime;
+        private float _hitUntil;
         private bool _wantsToCharge;
         private bool _wantsToDash;
         private Vector3 _dashDirection;
         private bool _dashPuckHit;
+        private Vector3 _hitDirection;        // direction du recul quand on est sonné
+        private bool _hitPuckHit;             // le palet a déjà été frappé pendant ce recul
+        private Vector3 _lastFrameVelocity;   // vitesse avant la résolution des collisions du pas physique (tacles)
         private Coroutine _straffCoroutine;
         private Coroutine _dashCoroutine;
-        /// <summary>Tour du coup de queue en cours (null sinon) : un KO doit pouvoir l'arrêter</summary>
         private Coroutine _spinCoroutine;
-        /// <summary>Rotation du visuel avant le tour du coup de queue (remise si un KO coupe le tour)</summary>
-        private Quaternion _spinStartRotation;
+        private Coroutine _expandCoroutine;
+        private Coroutine _koCoroutine;
         private TuningBinding[] _tuning;
         private AimLineView _aimLine;
         private PlayerItems _items;
@@ -132,6 +156,8 @@ namespace Assets.Scripts.Player
         public bool ShootZoneHasPuck => shootTrigger.HasPuck;
         public bool DashZoneHasPuck => dashTrigger.HasPuck;
         public bool StopZoneHasPuck => stopTrigger.HasPuck;
+        /// <summary>Sonné ou KO : ne peut rien faire</summary>
+        public bool IsStunned => _state == PlayerState.KO || _state == PlayerState.Hit;
 
         /// <summary>Index de l'équipe dans le match (-1 = pas d'équipe)</summary>
         public int TeamIndex { get; private set; } = -1;
@@ -204,6 +230,13 @@ namespace Assets.Scripts.Player
             new TuningBinding(nameof(PhysicsTuning.dashZoneRadius), () => dashTrigger.Radius, v => dashTrigger.Radius = v),
             new TuningBinding(nameof(PhysicsTuning.dashShootZoneRadius), () => dashShootTrigger.Radius, v => dashShootTrigger.Radius = v),
             new TuningBinding(nameof(PhysicsTuning.straffZoneRadius), () => straffTrigger.Radius, v => straffTrigger.Radius = v),
+
+            new TuningBinding(nameof(PhysicsTuning.hitStunTime), () => hitStunTime, v => hitStunTime = v),
+            new TuningBinding(nameof(PhysicsTuning.swingRadius), () => swingRadius, v => swingRadius = v),
+            new TuningBinding(nameof(PhysicsTuning.swingKnockback), () => swingKnockback, v => swingKnockback = v),
+            new TuningBinding(nameof(PhysicsTuning.tackleKnockback), () => tackleKnockback, v => tackleKnockback = v),
+            new TuningBinding(nameof(PhysicsTuning.tackleMinSpeed), () => tackleMinSpeed, v => tackleMinSpeed = v),
+            new TuningBinding(nameof(PhysicsTuning.hitBrake), () => hitBrake, v => hitBrake = v),
         };
 
         public void AssignTeam(int teamIndex, Color teamColor, bool applyColor)
@@ -240,9 +273,8 @@ namespace Assets.Scripts.Player
         {
             if (IsTrapped || IsEjected) return;
             StopAllCoroutines();
-            _dashCoroutine = null;
-            _straffCoroutine = null;
-            _spinCoroutine = null;
+            _dashCoroutine = _straffCoroutine = _spinCoroutine = _expandCoroutine = _koCoroutine = null;
+            visuals.ResetRotation(); // un coup de queue coupé en plein tour laissait le visuel de travers
             _dashPuckHit = false;
             _wantsToCharge = false;
             _wantsToDash = false;
@@ -322,9 +354,8 @@ namespace Assets.Scripts.Player
         {
             if (!CanBeEjected) return;
             StopAllCoroutines();
-            _dashCoroutine = null;
-            _straffCoroutine = null;
-            _spinCoroutine = null;
+            _dashCoroutine = _straffCoroutine = _spinCoroutine = _expandCoroutine = _koCoroutine = null;
+            visuals.ResetRotation(); // un coup de queue coupé en plein tour laissait le visuel de travers
             _dashPuckHit = false;
             _wantsToCharge = false;
             _wantsToDash = false;
@@ -457,19 +488,19 @@ namespace Assets.Scripts.Player
 
         private void ResetAt(Vector3 position, Vector3 facing)
         {
-            _dashCoroutine = null;
-            _straffCoroutine = null;
-            _spinCoroutine = null;
+            _dashCoroutine = _straffCoroutine = _spinCoroutine = _expandCoroutine = _koCoroutine = null;
             _dashPuckHit = false;
             _wantsToCharge = false;
             _wantsToDash = false;
             _chargeElapsedTime = 0;
+            _rb.angularDamping = 15;
             _state = PlayerState.Default;
 
             shootTrigger.ResetCollider();
             _aimLine.HideImmediate();
             visuals.SetDefault();
             visuals.ResetScale();
+            visuals.ResetRotation();
 
             _rb.linearVelocity = Vector3.zero;
             _rb.angularVelocity = Vector3.zero;
@@ -512,21 +543,18 @@ namespace Assets.Scripts.Player
                     // Filet de sécurité : jamais de ligne de visée pendant un KO, quel qu'en soit le chemin
                     _aimLine.Hide();
                     break;
+                case PlayerState.Hit:
+                    if (Time.time >= _hitUntil)
+                    {
+                        visuals.ResetScale();
+                        _state = PlayerState.Default;
+                    }
+                    break;
                 case PlayerState.Gliding:
                     visuals.Dash();
                     HandlePuckCollision();
                     HandleChargeIntention();
                     break;
-            }
-        }
-
-        void OnCollisionEnter(Collision collision)
-        {
-            if (_state == PlayerState.Gliding || _state == PlayerState.Dashing)
-            {
-                if (_dashCoroutine != null) StopCoroutine(_dashCoroutine);
-                _state = PlayerState.Default;
-
             }
         }
 
@@ -536,6 +564,7 @@ namespace Assets.Scripts.Player
             if (!_rb.isKinematic) _rb.angularVelocity = Vector3.zero;
             if (CartDriving == null || _state != PlayerState.Default) _cartPivotVelocity = Vector3.zero;
 
+            _lastFrameVelocity = _rb.linearVelocity;
             switch (_state)
             {
                 case PlayerState.Charging:
@@ -555,6 +584,11 @@ namespace Assets.Scripts.Player
                     break;
                 case PlayerState.Gliding:
                     ApplyGliding();
+                    break;
+                case PlayerState.Hit:
+                    // Recul qui s'amortit, le stick ne répond pas ; envoyé sur le palet, le joueur le frappe comme un dash
+                    _rb.linearVelocity = Vector3.Lerp(_rb.linearVelocity, Vector3.zero, hitBrake * Time.fixedDeltaTime);
+                    HandleHitPuckStrike();
                     break;
             }
         }
@@ -624,7 +658,7 @@ namespace Assets.Scripts.Player
         {
             if (stopTrigger.HasPuck && !stopTrigger.Puck.IsUltra)
             {
-                if (stopTrigger.Puck.CanEject && stopTrigger.Puck.LastStriker != _collider) KnockOut();
+                TryPuckImpact(stopTrigger.Puck);
                 stopTrigger.Puck.PinchPuck(_collider);
             }
         }
@@ -772,48 +806,154 @@ namespace Assets.Scripts.Player
             }
         }
 
+        #region Contacts : KO, sonné, tacles
+        /// <summary>Peut-on sonner / mettre KO ce joueur ? (règle du friendly fire du mode)</summary>
+        public bool CanHurt(PlayerController other) => FriendlyFire || TeamIndex < 0 || other.TeamIndex != TeamIndex;
+
+        /// <summary>
+        /// Palet arrivé dans la zone d'arrêt : KO s'il dépasse la vitesse d'éjection. Vrai si le joueur a été mis KO.
+        /// Son propre tir ne le touche jamais ; celui d'un coéquipier seulement si le friendly fire est autorisé.
+        /// (Un palet plus lent ne fait rien : seul le coup de queue d'un tir sonne, voir <see cref="SwingHit"/>.)
+        /// </summary>
+        public bool TryPuckImpact(PuckController puck)
+        {
+            if (IsStunned || !puck.CanEject || puck.LastStriker == _collider) return false;
+            var striker = puck.LastStriker != null ? puck.LastStriker.GetComponent<PlayerController>() : null;
+            if (striker != null && !striker.CanHurt(this)) return false;
+
+            KnockOut();
+            return true;
+        }
+
+        /// <summary>Coup de queue d'un tir : les autres joueurs à portée du tireur sont sonnés et repoussés (règle du friendly fire)</summary>
+        private void SwingHit()
+        {
+            foreach (var other in All)
+            {
+                if (other == this || other.IsStunned || !CanHurt(other)) continue;
+                Vector3 toOther = other.transform.position - transform.position;
+                toOther.y = 0f;
+                if (toOther.sqrMagnitude > swingRadius * swingRadius) continue;
+                other.Hit(Flat(toOther) * swingKnockback, this);
+            }
+        }
+
+        /// <summary>Mis KO par un palet rapide : immobile pendant l'animation, l'action en cours est annulée</summary>
         public void KnockOut()
         {
             // Déjà éjecté (hors du jeu ou projeté) : le palet ne le remet pas KO.
             // Déjà KO (ou enfermé, qui est aussi l'état KO) : pas de deuxième KOCoroutine, dont la fin couperait plus tard
             // la charge ou le dash repris entre-temps
             if (IsEjected || _state == PlayerState.KO) return;
-
-            // Coup de queue (tour) ou straff en cours : leur fin remettrait l'état à Default en plein KO
-            if (_spinCoroutine != null)
-            {
-                StopCoroutine(_spinCoroutine);
-                _spinCoroutine = null;
-                visuals.transform.rotation = _spinStartRotation;
-            }
-            if (_straffCoroutine != null)
-            {
-                StopCoroutine(_straffCoroutine);
-                _straffCoroutine = null;
-            }
-            // Pareil pour un dash en cours : sa fin remettrait l'état à Default ou Gliding (sans effet si le dash est fini)
-            if (_dashCoroutine != null)
-            {
-                StopCoroutine(_dashCoroutine);
-                _dashCoroutine = null;
-                _rb.angularDamping = 15;
-            }
-
+            // Coup de queue, straff ou dash en cours : leur fin remettrait l'état à Default en plein KO
+            StopActions();
             visuals.SetDefault();
-            visuals.ResetScale();
             _rb.linearVelocity = Vector3.zero;
             // Mis KO en pleine charge (palet reçu trop vite) : la ligne de visée restait affichée pendant tout le KO,
             // et le palet qu'il tenait arrêté restait figé à ses pieds
             DropCharge();
             _state = PlayerState.KO;
             // Ne rend la main que s'il est toujours dans ce KO (pas enfermé ni éjecté entre-temps)
-            StartCoroutine(visuals.KOCoroutine(() =>
+            _koCoroutine = StartCoroutine(visuals.KOCoroutine(() =>
             {
                 if (_state == PlayerState.KO && !IsTrapped && !IsEjected) _state = PlayerState.Default;
             }));
-            _dashPuckHit = false;
             GameEvents.RaisePlayerKnockedOut(this);
         }
+
+        /// <summary>
+        /// Sonné (coup de queue, tacle) : repoussé selon <paramref name="knockback"/>, ne peut rien faire pendant hitStunTime.
+        /// Le recul est un dash subi : s'il envoie le joueur sur le palet, celui-ci part comme sur un dash (envoyer un coéquipier
+        /// ou un adversaire sur le palet est une vraie technique). Ignoré si déjà sonné ou KO.
+        /// </summary>
+        public void Hit(Vector3 knockback, PlayerController attacker = null)
+        {
+            if (IsStunned) return;
+            StopActions();
+            knockback.y = 0f;
+            _state = PlayerState.Hit;
+            _hitUntil = Time.time + hitStunTime;
+            _hitDirection = Flat(knockback);
+            _hitPuckHit = false;
+            transform.right = _hitDirection != Vector3.zero ? _hitDirection : transform.right;
+            _rb.linearVelocity = knockback;
+            visuals.Hit();
+            GameEvents.RaisePlayerHit(new PlayerHitInfo { Player = this, Attacker = attacker, Direction = _hitDirection });
+        }
+
+        /// <summary>
+        /// Joueur sonné envoyé sur le palet : même zone et même formule que le dash (puissance selon la vitesse du recul), une fois par coup reçu.
+        /// Un palet que quelqu'un vient de tirer n'est pas repris (le tir du tireur n'est pas annulé par le joueur qu'il bouscule).
+        /// </summary>
+        private void HandleHitPuckStrike()
+        {
+            if (_hitPuckHit || !dashShootTrigger.HasPuck) return;
+            var puck = dashShootTrigger.Puck;
+            if (puck.RecentlyStruck) return;
+
+            float speedRatio = Mathf.Clamp01(_rb.linearVelocity.magnitude / Mathf.Max(dashSpeed, 0.01f));
+            float power = Mathf.Max(dashPower / 3f, dashPower * speedRatio);
+            puck.ExecuteDashShoot(_hitDirection, _collider, power);
+            _hitPuckHit = true;
+        }
+
+        /// <summary>Dash ou glissade qui percute un joueur : il est sonné et repoussé si la vitesse vers lui suffit et que la règle l'autorise</summary>
+        private void Tackle(PlayerController other)
+        {
+            Vector3 toOther = Flat(other.transform.position - transform.position);
+            if (toOther == Vector3.zero || !CanHurt(other)) return;
+            if (Vector3.Dot(_lastFrameVelocity, toOther) < tackleMinSpeed) return;
+            other.Hit(toOther * tackleKnockback, this);
+        }
+
+        /// <summary>
+        /// Interrompt proprement l'action en cours (dash, glissade, straff, tir, charge) : coroutines, zone de tir élargie,
+        /// visuels (rotation du tir, taille), palet qu'on était en train de stopper.
+        /// </summary>
+        private void StopActions()
+        {
+            if (_dashCoroutine != null) StopCoroutine(_dashCoroutine);
+            if (_straffCoroutine != null) StopCoroutine(_straffCoroutine);
+            if (_spinCoroutine != null) StopCoroutine(_spinCoroutine);
+            if (_expandCoroutine != null) StopCoroutine(_expandCoroutine);
+            if (_koCoroutine != null) StopCoroutine(_koCoroutine);
+            _dashCoroutine = _straffCoroutine = _spinCoroutine = _expandCoroutine = _koCoroutine = null;
+            _dashPuckHit = false;
+            _chargeElapsedTime = 0;
+            _rb.angularDamping = 15;
+
+            shootTrigger.ResetCollider();
+            _aimLine.Hide();
+            visuals.ResetRotation();
+            visuals.ResetScale();
+
+            // Un joueur sonné ou KO ne retient pas le palet qu'il était en train de stopper
+            if (stopTrigger.HasPuck && stopTrigger.Puck.State == PuckState.Stopped) stopTrigger.Puck.SetState(PuckState.Free);
+        }
+
+        /// <summary>Fin anticipée du dash / de la glissade (mur, joueur percuté)</summary>
+        private void EndDash()
+        {
+            if (_dashCoroutine != null) StopCoroutine(_dashCoroutine);
+            _dashCoroutine = null;
+            _dashPuckHit = false;
+            _rb.angularDamping = 15;
+            _state = PlayerState.Default;
+        }
+
+        void OnCollisionEnter(Collision collision)
+        {
+            if (_state != PlayerState.Dashing && _state != PlayerState.Gliding) return;
+            if (collision.collider.TryGetComponent<PlayerController>(out var other)) Tackle(other);
+            EndDash();
+        }
+
+        private static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 0.0001f ? v.normalized : Vector3.zero;
+        }
+        #endregion
 
         #region Input Handlers
         // Appelés par le PlayerInput (Invoke Unity Events) pour les humains
@@ -960,9 +1100,7 @@ namespace Assets.Scripts.Player
             // Coup de queue, palet ou pas : un caddie juste devant prend le coup
             GameEvents.RaisePlayerSwung(this, Mathf.InverseLerp(shootMinPower, shootMaxPower, power / Mathf.Max(0.01f, ShootBoost)));
 
-            StartCoroutine(ExpandCoroutine());
-
-
+            _expandCoroutine = StartCoroutine(ExpandCoroutine());
 
             if (shootTrigger.HasPuck)
             {
@@ -974,9 +1112,10 @@ namespace Assets.Scripts.Player
                 _state = PlayerState.Straff;
             }
 
-            _spinStartRotation = visuals.transform.rotation;
-            // La fin du tour ne rend la main que si le joueur est encore dans son coup de queue : un dash lancé juste
-            // après un straff ne doit pas être coupé
+            // Le coup de queue sonne les joueurs trop proches, palet touché ou non
+            SwingHit();
+
+            // La fin de l'animation ne doit pas effacer un KO / sonné arrivé entre-temps, ni couper un dash lancé juste après un straff
             _spinCoroutine = StartCoroutine(visuals.SpinCoroutine(spinDir, () =>
             {
                 _spinCoroutine = null;
@@ -1086,6 +1225,9 @@ namespace Assets.Scripts.Player
                 if (_dashPuckHit) a = computedDashTime;
             }
 
+            // Dash interrompu entre-temps (mur, tacle, KO, sonné) : l'état a déjà changé, on ne le réécrit pas
+            if (_state != PlayerState.Dashing) yield break;
+
             transform.right = dashDir;
             _rb.angularDamping = 15;
 
@@ -1096,12 +1238,13 @@ namespace Assets.Scripts.Player
 
                 yield return new WaitForSeconds(0.1f);
 
-                _state = PlayerState.Default;
+                if (_state == PlayerState.Dashing) _state = PlayerState.Default;
             }
             else
             {
                 _state = _wantsToDash ? PlayerState.Gliding : PlayerState.Default;
             }
+            _dashCoroutine = null;
         }
 
         private IEnumerator StraffCoroutine()
@@ -1123,7 +1266,7 @@ namespace Assets.Scripts.Player
 
             yield return new WaitForSeconds(strafTime);
 
-            _state = PlayerState.Default;
+            if (_state == PlayerState.Straff) _state = PlayerState.Default;
             _straffCoroutine = null;
         }
 
@@ -1133,6 +1276,7 @@ namespace Assets.Scripts.Player
             shootTrigger.ExpandCollider();
             yield return new WaitForSeconds(0.3f);
             shootTrigger.ResetCollider();
+            _expandCoroutine = null;
         }
 
         private void OnDrawGizmos()

@@ -33,6 +33,15 @@ namespace Assets.Scripts.Core
         public float Intensity;
     }
 
+    /// <summary>Joueur sonné : tir reçu (Attacker = le tireur, ou null) ou tacle en dash / glissade (Attacker = le tacleur)</summary>
+    public struct PlayerHitInfo
+    {
+        public PlayerController Player;
+        public PlayerController Attacker;
+        /// <summary>Direction du recul</summary>
+        public Vector3 Direction;
+    }
+
     public struct GoalInfo
     {
         public PuckController Puck;
@@ -55,6 +64,7 @@ namespace Assets.Scripts.Core
         public static event Action<PuckBounceInfo> PuckBounced;
         public static event Action<PlayerController> PlayerDashed;
         public static event Action<PlayerController> PlayerKnockedOut;
+        public static event Action<PlayerHitInfo> PlayerHit;
         public static event Action<GoalInfo> GoalScored;
         /// <summary>Fin de match. Équipe gagnante, null en cas d'égalité</summary>
         public static event Action<TeamState> MatchEnded;
@@ -141,6 +151,7 @@ namespace Assets.Scripts.Core
         public static event Action<PlayerController, float> PlayerSwung;
         public static void RaisePlayerSwung(PlayerController player, float power01) => PlayerSwung?.Invoke(player, power01);
         public static void RaisePlayerKnockedOut(PlayerController player) => PlayerKnockedOut?.Invoke(player);
+        public static void RaisePlayerHit(PlayerHitInfo info) => PlayerHit?.Invoke(info);
         public static void RaiseGoalScored(GoalInfo info) => GoalScored?.Invoke(info);
         public static void RaiseMatchEnded(TeamState winner) => MatchEnded?.Invoke(winner);
 
@@ -154,6 +165,7 @@ namespace Assets.Scripts.Core
             PlayerSwung = null;
             BatHit = null;
             PlayerKnockedOut = null;
+            PlayerHit = null;
             GoalScored = null;
             MatchEnded = null;
             ItemSpawned = null;

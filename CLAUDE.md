@@ -4,6 +4,8 @@ Prototype de jeu d'arène type "hockey / air-hockey" en vue du dessus : des rato
 
 **Game design : [docs/GDD.md](docs/GDD.md)** (copie du GDD Notion : modes, maps, objets, états du personnage). À lire avant toute feature gameplay.
 
+**Direction artistique : [docs/DA/Bible_DA.md](docs/DA/Bible_DA.md)** (règles concrètes tirées des photos de repérage de `docs/DA/ref/`). À lire avant tout travail de décor.
+
 Langue du projet : **français** (commentaires, `<summary>`, tooltips, messages UI). Garder cette convention.
 
 ## Stack

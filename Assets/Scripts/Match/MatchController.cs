@@ -54,6 +54,8 @@ namespace Assets.Scripts.Match
         /// <summary>Objets au sol et jauges d'apparition</summary>
         public ItemSpawner Items => _items;
         public GameModeConfig Mode => _mode;
+        /// <summary>Des objets apparaissent dans ce match (choix du menu)</summary>
+        public bool ItemsEnabled => _settings == null || _settings.Items;
         /// <summary>Mode réglé sur le prefab (lisible sans instancier l'arène ; null = 1v1 par défaut)</summary>
         public GameModeConfig ConfiguredMode => mode;
         /// <summary>Nombre total de places (toutes équipes) du mode réglé sur le prefab</summary>
@@ -86,7 +88,11 @@ namespace Assets.Scripts.Match
             Instance = this;
             _mode = mode != null ? mode : GameModeConfig.CreateDefault();
             _settings = MatchSettings.Current;
-            if (_settings != null) _difficulty = BotDifficulty.CreatePreset(_settings.BotLevel);
+            if (_settings != null)
+            {
+                _difficulty = BotDifficulty.CreatePreset(_settings.BotLevel);
+                _mode = _settings.Apply(_mode);
+            }
             ApplyContactRules(_mode);
 
             if (puck == null) puck = GetComponentInChildren<PuckController>(true);
@@ -206,7 +212,7 @@ namespace Assets.Scripts.Match
             var player = input.GetComponent<PlayerController>();
             if (player == null || GetTeam(player) != null || _teams.Count == 0) return;
 
-            var team = FindTeamWithRoom();
+            var team = ChosenTeam(input) ?? FindTeamWithRoom();
             if (team == null)
             {
                 // Plus de place : le joueur prend la place d'un bot (dans l'équipe qui a le moins d'humains)
@@ -232,6 +238,11 @@ namespace Assets.Scripts.Match
             PlaceAtSpawn(player);
             UpdateJoining();
         }
+
+        /// <summary>Équipe choisie dans le menu par ce joueur, s'il y reste une place</summary>
+        private TeamState ChosenTeam(PlayerInput input) =>
+            _settings != null && _settings.TeamOfPlayer.TryGetValue(input.playerIndex, out int index) && index >= 0 && index < _teams.Count && _teams[index].HasRoom
+                ? _teams[index] : null;
 
         private void OnPlayerLeft(PlayerInput input)
         {
@@ -452,8 +463,11 @@ namespace Assets.Scripts.Match
             if (_flowCoroutine != null) StopCoroutine(_flowCoroutine);
             _phase = MatchPhase.Finished;
             GameEvents.RaiseMatchEnded(winner);
-            _flowCoroutine = StartCoroutine(RestartRoutine());
+            _flowCoroutine = _settings != null && _settings.WaitForRematch ? null : StartCoroutine(RestartRoutine());
         }
+
+        /// <summary>Revanche : même arène, mêmes joueurs, scores à zéro</summary>
+        public void StartRematch() => StartNewMatch();
 
         private IEnumerator RestartRoutine()
         {

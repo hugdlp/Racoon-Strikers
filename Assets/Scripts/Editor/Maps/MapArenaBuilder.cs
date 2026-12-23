@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Assets.Scripts.CameraRig;
@@ -24,18 +25,31 @@ namespace Assets.Scripts.EditorTools
         private const string ImpasseArena = "Assets/Data/Arenas/Map_Impasse.prefab";
         private const string DecorName = "Decor";
 
-        [MenuItem("Raccoon Strikers/Maps/Construire l'arène Impasse (FBX Blender)", priority = 120)]
+        /// <summary>Versions de l'Impasse pour les autres modes (Blender/Maps/Impasse/variantes.py), chacune sur l'arène générique du mode</summary>
+        private static readonly string[] ImpasseVariants = { "2v2", "1v1v1", "1v1v1v1" };
+
+        [MenuItem("Raccoon Strikers/Maps/Construire l'Impasse, tous les modes (FBX Blender)", priority = 120)]
         public static void BuildImpasse()
         {
             if (Build(ImpasseBase, ImpasseFbx, ImpasseArena, "L'Impasse") == null) return;
-            AddToGameScene(ImpasseArena);
+            var arenas = new List<string> { ImpasseArena };
+            foreach (string mode in ImpasseVariants)
+            {
+                string fbx = ImpasseFbx.Replace("Impasse.fbx", $"Impasse_{mode}.fbx"), arena = $"Assets/Data/Arenas/Map_Impasse_{mode}.prefab";
+                if (!File.Exists(fbx)) Debug.LogWarning($"[Maps] {fbx} absent : lancer variantes.py -- {mode} dans Blender");
+                else if (Build($"Assets/Data/Arenas/Arene_{mode}.prefab", fbx, arena, $"L'Impasse ({mode})", ImpasseFbx) != null) arenas.Add(arena);
+            }
+            AddToGameScene(arenas);
             Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(ImpasseArena);
         }
 
         public static void BuildImpasseBatch() => BuildImpasse();
 
-        /// <summary>Crée ou met à jour l'arène outPath : copie de baseArena (une seule fois) + modèle fbx en enfant « Decor »</summary>
-        public static ArenaDefinition Build(string baseArena, string fbx, string outPath, string displayName)
+        /// <summary>
+        /// Crée ou met à jour l'arène outPath : copie de baseArena (une seule fois) + modèle fbx en enfant « Decor ».
+        /// Avec sharedFbx, le décor commun vient de ce modèle, d'après la liste &lt;fbx&gt;_decor.json écrite par Blender (objets repris et leur décalage).
+        /// </summary>
+        public static ArenaDefinition Build(string baseArena, string fbx, string outPath, string displayName, string sharedFbx = null)
         {
             if (!ConfigureModel(fbx)) return null;
             if (AssetDatabase.LoadAssetAtPath<GameObject>(outPath) == null && !AssetDatabase.CopyAsset(baseArena, outPath))
@@ -61,6 +75,7 @@ namespace Assets.Scripts.EditorTools
                 decor.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 decor.transform.localScale = Vector3.one;
                 decor.transform.SetAsFirstSibling();
+                if (sharedFbx != null) AddSharedDecor(sharedFbx, Path.ChangeExtension(fbx, null) + "_decor.json", decor.transform);
                 foreach (var t in decor.GetComponentsInChildren<Transform>(true))
                     GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
 
@@ -76,6 +91,26 @@ namespace Assets.Scripts.EditorTools
             AssetDatabase.SaveAssets();
             Debug.Log($"[Maps] Arène prête : {outPath}");
             return AssetDatabase.LoadAssetAtPath<ArenaDefinition>(outPath);
+        }
+
+        [System.Serializable] private class SharedObject { public string nom; public float x; public float z; }
+        [System.Serializable] private class SharedList { public SharedObject[] objets; }
+
+        /// <summary>Copie sous parent les objets du modèle commun cités dans la liste, décalés ; ils gardent les maillages et matériaux du modèle</summary>
+        private static void AddSharedDecor(string sharedFbx, string listPath, Transform parent)
+        {
+            var wanted = JsonUtility.FromJson<SharedList>(File.ReadAllText(listPath)).objets.ToDictionary(o => o.nom);
+            var container = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(sharedFbx), parent);
+            container.name = "Commun";
+            container.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            var all = container.GetComponentsInChildren<Transform>(true).Where(t => t != container.transform).ToList();
+            foreach (var t in all) t.SetParent(container.transform, true);
+            foreach (var t in all)
+            {
+                if (wanted.Remove(t.name, out var entry)) t.position += new Vector3(entry.x, 0f, entry.z);
+                else Object.DestroyImmediate(t.gameObject);
+            }
+            if (wanted.Count > 0) Debug.LogWarning($"[Maps] Absents de {sharedFbx} : {string.Join(", ", wanted.Keys)}");
         }
 
         /// <summary>Import du FBX d'une map : décor seul (ni collider, ni caméra, ni lumière, ni animation), matériaux du FBX</summary>
@@ -195,14 +230,14 @@ namespace Assets.Scripts.EditorTools
             mat.SetShaderPassEnabled("DepthOnly", false);
         }
 
-        /// <summary>Ajoute l'arène à l'ArenaLoader et les profils de caméra manquants à la caméra de la scène de jeu</summary>
-        private static void AddToGameScene(string arenaPath)
+        /// <summary>Ajoute les arènes à l'ArenaLoader et les profils de caméra manquants à la caméra de la scène de jeu</summary>
+        private static void AddToGameScene(IEnumerable<string> arenaPaths)
         {
             var scene = EditorSceneManager.OpenScene(GameScene);
             RaccoonStrikersSetup.CreateCameraProfiles();
-            var arena = AssetDatabase.LoadAssetAtPath<ArenaDefinition>(arenaPath);   // recharger : l'ouverture de la scène décharge les assets
+            var arenas = arenaPaths.Select(AssetDatabase.LoadAssetAtPath<ArenaDefinition>);   // recharger : l'ouverture de la scène décharge les assets
             var loader = Object.FindAnyObjectByType<ArenaLoader>();
-            if (loader != null) RaccoonStrikersSetup.AddMissingToList(loader, "arenas", new Object[] { arena });
+            if (loader != null) RaccoonStrikersSetup.AddMissingToList(loader, "arenas", arenas);
             else Debug.LogWarning("[Maps] Pas d'ArenaLoader dans la scène de jeu.");
 
             var cameraTuning = Object.FindAnyObjectByType<CameraTuningController>();

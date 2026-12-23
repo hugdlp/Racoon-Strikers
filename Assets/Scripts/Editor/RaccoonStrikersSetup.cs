@@ -347,7 +347,7 @@ namespace Assets.Scripts.EditorTools
             }
             if (loader != null) AddMissingToList(loader, "arenas", ArenaTools.ProjectArenas().Where(a => a.GetComponent<MatchController>() != null));
             if (Object.FindAnyObjectByType<MatchHud>() == null)
-                Debug.LogWarning("[Raccoon Strikers] Pas de MatchHud dans la scène : ajoutez-le (sur le Canvas par exemple) pour afficher les scores et les messages.");
+                Debug.LogWarning("[Raccoon Strikers] Pas de MatchHud dans la scène : Raccoon Strikers > Interface > Installer l'interface.");
             if (Object.FindAnyObjectByType<MatchMenu>() == null)
             {
                 var go = new GameObject("Menu");

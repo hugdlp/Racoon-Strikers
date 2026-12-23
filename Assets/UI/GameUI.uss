@@ -1,0 +1,84 @@
+/* Interface du jeu. Une seule police partout : Climate Crisis. Scène de 1280 x 720, mise à l'échelle par RaccoonPanel. */
+.root {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    -unity-font-definition: url("Fonts/ClimateCrisis.ttf");
+    color: rgb(19, 17, 15);
+    font-size: 24px;
+    align-items: center; justify-content: center;
+    overflow: hidden;
+}
+.root Label { margin: 0; padding: 0; white-space: nowrap; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.abs { position: absolute; }
+.background { background-color: rgb(243, 237, 226); }
+.snapshot { -unity-background-scale-mode: scale-and-crop; }
+.veil { background-color: rgba(243, 237, 226, 0.62); }
+.stage { width: 1280px; height: 720px; flex-shrink: 0; }
+.screen { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; display: none; }
+
+.heading { position: absolute; left: 0; width: 1280px; top: 386px; font-size: 48px; -unity-text-align: middle-center; }
+.heading-top { top: 92px; }
+.hint { position: absolute; left: 0; width: 1280px; top: 560px; font-size: 20px; -unity-text-align: middle-center; }
+.back { position: absolute; left: 40px; top: 32px; font-size: 18px; transition: scale 0.1s; }
+.back:hover { scale: 1.1; }
+
+.option { position: absolute; justify-content: center; transition: scale 0.12s; }
+.option-text { font-size: 28px; -unity-text-align: middle-center; }
+.selected { scale: 1.08; }
+.selected > .option-text, .selected > .row-label { color: rgb(243, 237, 226); }
+.selected .row-value, .selected .arrow { color: rgb(243, 237, 226); }
+
+.row { position: absolute; flex-direction: row; align-items: center; padding-left: 28px; padding-right: 28px; }
+.row-label { font-size: 26px; }
+.row-value-box { flex-grow: 1; flex-direction: row; align-items: center; justify-content: space-between; }
+.row-value { font-size: 26px; flex-grow: 1; -unity-text-align: middle-center; }
+.arrow { font-size: 24px; width: 44px; -unity-text-align: middle-center; }
+.big-arrow { position: absolute; font-size: 34px; -unity-text-align: middle-center; }
+
+.logo { position: absolute; font-size: 92px; }
+.logo-second { color: rgb(229, 72, 77); }
+
+.card { position: absolute; transition: translate 0.15s; }
+.card-title { position: absolute; left: 0; right: 0; bottom: 92px; font-size: 46px; -unity-text-align: middle-center; }
+.card-info { position: absolute; left: 0; right: 0; bottom: 26px; font-size: 14px; -unity-text-align: middle-center; }
+.card-empty { bottom: 88px; font-size: 24px; }
+
+.begin { position: absolute; left: 0; width: 1280px; top: 414px; font-size: 46px; -unity-text-align: middle-center; }
+
+.tile { position: absolute; justify-content: center; transition: scale 0.12s; }
+.tile-image { position: absolute; left: 9px; top: 10px; right: 9px; bottom: 9px; -unity-background-scale-mode: scale-and-crop; }
+.tile-text { font-size: 24px; -unity-text-align: middle-center; color: rgb(243, 237, 226); }
+.tile-label { position: absolute; font-size: 24px; -unity-text-align: middle-center; }
+.map-text { position: absolute; left: 0; right: 0; bottom: 14px; font-size: 24px; -unity-text-outline-width: 2px; -unity-text-outline-color: rgb(19, 17, 15); }
+.summary { font-size: 14px; -unity-text-align: middle-center; color: rgb(243, 237, 226); }
+.off { opacity: 0.38; }
+
+.team-panel { position: absolute; }
+.team-name { position: absolute; left: 0; right: 0; top: 14px; font-size: 28px; color: rgb(255, 255, 255); -unity-text-align: middle-center; }
+.pick { position: absolute; justify-content: center; transition: left 0.2s ease-out-cubic, top 0.2s ease-out-cubic, opacity 0.2s; }
+.pick-text { font-size: 30px; -unity-text-align: middle-center; color: rgb(243, 237, 226); }
+
+.fight-text { position: absolute; left: 330px; top: 34px; width: 370px; font-size: 48px; -unity-text-align: middle-center; }
+
+.credits-text { position: absolute; left: 0; width: 1280px; top: 260px; font-size: 24px; -unity-text-align: upper-center; }
+.control-row { flex-direction: row; height: 78px; margin-left: 44px; margin-right: 30px; align-items: center; top: 34px; }
+.control-name { width: 270px; font-size: 28px; }
+.control-key { width: 225px; font-size: 24px; -unity-text-align: middle-center; }
+
+.win-heading { position: absolute; left: 86px; top: 58px; font-size: 52px; }
+.winners { position: absolute; left: 0; width: 1280px; top: 210px; flex-direction: row; justify-content: center; }
+.winner { width: 196px; height: 260px; margin-left: 14px; margin-right: 14px; }
+
+/* HUD : cerné de noir pour rester lisible sur le décor */
+.score { position: absolute; left: 0; width: 1280px; top: 14px; flex-direction: row; justify-content: center; }
+.score-text { font-size: 54px; margin-left: 12px; margin-right: 12px; color: rgb(255, 255, 255); -unity-text-outline-width: 3px; -unity-text-outline-color: rgb(19, 17, 15); }
+.timer { position: absolute; left: 0; width: 1280px; top: 84px; font-size: 24px; color: rgb(255, 255, 255); -unity-text-align: middle-center; -unity-text-outline-width: 2px; -unity-text-outline-color: rgb(19, 17, 15); }
+.message { position: absolute; left: 0; width: 1280px; top: 126px; font-size: 30px; color: rgb(255, 217, 51); -unity-text-align: middle-center; -unity-text-outline-width: 2px; -unity-text-outline-color: rgb(19, 17, 15); }
+.goal-box { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; align-items: center; justify-content: center; }
+.goal { font-size: 170px; rotate: -14deg; -unity-text-outline-width: 6px; -unity-text-outline-color: rgb(19, 17, 15); }
+
+/* HUD : compact à plus de deux équipes, le but du haut passe dessous */
+.compact .score { top: 6px; }
+.compact .score-text { font-size: 36px; margin-left: 7px; margin-right: 7px; -unity-text-outline-width: 2px; }
+.compact .timer { top: 50px; font-size: 16px; }
+.compact .message { top: 74px; }

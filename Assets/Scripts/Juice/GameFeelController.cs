@@ -127,7 +127,6 @@ namespace Assets.Scripts.Juice
 
         private readonly Dictionary<(Component owner, FxLoop loop), LoopInstance> _loops = new();
         private readonly Dictionary<GameObject, float> _lifetimeCache = new();
-        private readonly Dictionary<Transform, Vector3> _punchBaseScales = new();
         private float _nextLoopCleanup;
 
         #region Abonnements
@@ -294,8 +293,7 @@ namespace Assets.Scripts.Juice
             Vector3 puckDir = info.Puck != null ? info.Puck.Rb.linearVelocity : Vector3.zero;
             PlayFx(FxEvent.Goal, goalPoint, puckDir);
 
-            var scoreText = MatchHud.Instance != null ? MatchHud.Instance.GetScoreText(info.ScoringTeam) : null;
-            if (scoreText != null) StartCoroutine(Punch(scoreText.transform, scoreTextPunchScale, scoreTextPunchDuration));
+            if (MatchHud.Instance != null) MatchHud.Instance.PunchScore(info.ScoringTeam, scoreTextPunchScale, scoreTextPunchDuration);
         }
 
         private void OnMatchEnded(TeamState winner)
@@ -566,22 +564,5 @@ namespace Assets.Scripts.Juice
             return anchor != null ? anchor.position : fallback;
         }
         #endregion
-
-        private IEnumerator Punch(Transform target, float scale, float duration)
-        {
-            if (!_punchBaseScales.TryGetValue(target, out var baseScale))
-            {
-                baseScale = target.localScale;
-                _punchBaseScales[target] = baseScale;
-            }
-
-            for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
-            {
-                float k = 1f - t / duration;
-                target.localScale = baseScale * (1f + (scale - 1f) * k * k);
-                yield return null;
-            }
-            target.localScale = baseScale;
-        }
     }
 }

@@ -7,6 +7,7 @@ Blender/
   Maps/
     _Ref/Arene_1v1.json   arène générique 1v1 exportée depuis Unity
     Impasse/Impasse.blend map 1 : l'Impasse (DA : page Notion « DA Map 1 : l'Impasse »)
+    Impasse/variantes.py  versions 2v2, 1v1v1 et 1v1v1v1 de l'Impasse (voir « Les autres modes »)
     Impasse/build_impasse.py  construit la rue ; à relancer après chaque retouche des repères (voir plus bas)
   Tools/
     arena_reference.py    construit / met à jour la référence dans un .blend
@@ -56,6 +57,20 @@ Directement dans `Impasse.blend` : collection `Impasse/Barricades`, une collecti
 - L'avant des barricades doit rester sur la face des murs rouges de la référence. Relancer `build_impasse.py` signale dans `Impasse_rapport` ce qui dépasse sur le terrain ou ce qui le cache à la caméra (mur du bas : 1 m de haut contre la face cache 24 cm).
 - Les trous sont bouchés par des cartons et des palettes posés par `Maps/Impasse/boucher_trous.py` (une collection `Bouche-trous` par mur, à toi aussi). Le script ne touche pas à un mur qui a déjà la sienne ; la supprimer et le relancer la refait, d'après des positions prévues pour l'ordre actuel des blocs.
 - Repartir de zéro pour un mur : supprimer sa collection avec ses objets, relancer le script. Il le repose d'après les blocs de `Props/Barricade` (`Kit_Barricade_v2.blend` : A à P ; `Blocs_Bas.blend` : Q à Z) et l'ordre des lettres de `MURS`. Retoucher un bloc là-bas ne change donc pas un mur déjà posé.
+
+## Les autres modes (2v2, 1v1v1, 1v1v1v1)
+
+`Impasse_2v2.blend`, `Impasse_1v1v1.blend` et `Impasse_1v1v1v1.blend` sont fabriqués par `variantes.py` à partir d'`Impasse.blend`, qu'il ne modifie jamais. Les maisons s'écartent autour du terrain ; en FFA la rue devient une petite place. Depuis la racine du projet, pour chaque mode :
+
+```
+blender -b Blender/Maps/Impasse/Impasse.blend --python Blender/Maps/Impasse/variantes.py -- 2v2
+```
+
+Puis dans Unity : *Raccoon Strikers > Maps > Construire l'Impasse, tous les modes*, et *Interface > Photographier les maps*.
+
+- **Barricades** : composées une fois avec des copies de celles du 1v1 (collection `Barricades <mode>`), elles sont ensuite à toi : les relances les gardent. Pour refaire un mur, supprimer sa collection ; `--recomposer` les refait tous et efface tes retouches.
+- Collection `Contexte (Impasse.blend)` : les maisons, liées à `Impasse.blend` et non modifiables ici. Une maison se retouche dans `Impasse.blend`, puis on relance les trois variantes.
+- Sol et marquage : `peindre_textures.py --variante <mode>`, lancé tout seul quand le terrain change.
 
 ## Couleurs, sol peint et marquage
 

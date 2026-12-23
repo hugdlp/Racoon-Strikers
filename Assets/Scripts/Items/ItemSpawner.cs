@@ -111,7 +111,7 @@ namespace Assets.Scripts.Items
             _pickups.RemoveAll(p => p == null);
             EnsureGauges();
 
-            if (config.itemsEnabled && _match.Phase == MatchPhase.Playing) FillGauges(config);
+            if (config.itemsEnabled && _match.ItemsEnabled && _match.Phase == MatchPhase.Playing) FillGauges(config);
             CollectPickups(config);
         }
 

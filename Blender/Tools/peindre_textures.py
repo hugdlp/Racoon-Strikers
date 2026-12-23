@@ -1,7 +1,8 @@
 """
 Peint les textures d'une map : aplats à 2 ou 3 valeurs et traits d'encre (Bible DA), couleurs délavées.
 
-  python Blender/Tools/peindre_textures.py [--seulement Crepi,Sol] [--apercu dossier]
+  python Blender/Tools/peindre_textures.py [--seulement Crepi,Sol]
+  python Blender/Tools/peindre_textures.py --variante 2v2,1v1v1,1v1v1v1      (sols des autres modes, d'après sol_<mode>.json)
 
 - T_<Matiere>.png : matières qui se répètent. Presque blanches : la teinte vient de la couleur du matériau (multipliée), donc
   la même texture sert au crépi crème, ocre ou rose.
@@ -450,6 +451,7 @@ MATIERES = {"T_Crepi": crepi, "T_Beton": beton, "T_Pierre": pierre, "T_Tuile": t
 
 # ------------------------------------------------------------------------------------------------ sol d'un seul tenant
 EQUIPES = {1: (0.16, 0.45, 0.95), -1: (0.93, 0.20, 0.16)}      # but des bleus en +x (à gauche à l'écran), des rouges en -x ; mêmes teintes que Bombe_* dans build_impasse.py
+COULEURS = (EQUIPES[1], EQUIPES[-1], (0.21, 0.75, 0.30), (0.96, 0.78, 0.14))      # par équipe : bleus, rouges, verts, jaunes
 FOND_BUT = 9.88                # |x| du fond du rectangle de but, aligné sur celui du plateau de la cage
 BOMBE = (0.93, 0.20, 0.47)      # rose fluo de chantier : aucune équipe n'a cette couleur
 
@@ -529,21 +531,67 @@ def terrain_bombe(i, d, rng, rnd, X, Y, ppm):
     bombe(i, rng, rnd, X, Y, ppm, [(main_levee(rnd, e, 1, 0.012), L)] + [(q, L) for q in f])
 
 
-def sol(petit=False):
+def terrain_cotes(i, d, rng, rnd, X, Y, ppm):
+    """Même marquage que terrain_bombe pour un terrain à N côtés : tour en rose, bandes interdites hachurées, buts aux couleurs des équipes"""
+    ml = lambda *p, t=0.018: main_levee(rnd, p, tremble=t)
+    md, bt, L, R, T = d["mediane"], d["but"], 0.085, 0.10, []
+    for c in d["cotes"]:
+        nx, ny = math.cos(math.radians(c["angle"])), math.sin(math.radians(c["angle"]))
+        P = lambda u, p: (nx * (c["a"] + p) + ny * u, ny * (c["a"] + p) - nx * u)      # u le long du côté, p en profondeur (dehors > 0)
+        h = c["h"] - 0.10
+        if c["equipe"] is None:
+            T.append((ml(P(-h, -0.21), P(h + 0.05, -0.23)), L))
+            continue
+        for s in (-1, 1):
+            T.append((ml(P(s * h, -0.20), P(s * (bt + 0.16), -0.18)), L))
+        f = FOND_BUT - 7.65
+        B = [(ml(P(-bt - 0.08, -0.10), P(bt + 0.08, -0.08)), R * 1.2), (ml(P(bt + 0.03, -0.19), P(-bt + 0.06, -0.17)), R * 0.8),
+             (ml(P(-bt, -0.12), P(-bt - 0.02, f + 0.05)), R), (ml(P(bt, -0.12), P(bt + 0.02, f + 0.05)), R), (ml(P(-bt - 0.05, f), P(bt + 0.05, f)), R)]
+        bombe(i, rng, rnd, X, Y, ppm, B, COULEURS[c["equipe"]], 0.92)
+    cotes = {c["angle"]: c for c in d["cotes"]}
+    k = md / math.tan(math.pi / len(d["bandes"])) if len(d["bandes"]) > 2 else 0.0       # deux bandes voisines se rejoignent là
+    for n, a in enumerate(d["bandes"]):
+        nx, ny, bout = math.cos(math.radians(a)), math.sin(math.radians(a)), cotes[a]["a"] - 0.14
+        P = lambda u, p: (nx * p + ny * u, ny * p - nx * u)
+        for s in (-1, 1):
+            T.append((ml(P(s * md, k), P(s * md, bout)), L))
+        p = k + 0.35 if k else (0.12 if n else 0.30)
+        while p < bout - 0.65:
+            T.append((ml(P(-md + 0.10, p + rnd.uniform(-0.04, 0.04)), P(md - 0.10, p + 0.55 * (1 if ny >= 0 or k else -1) + rnd.uniform(-0.04, 0.04)), t=0.010), L * 0.62))
+            p += 0.62
+    bombe(i, rng, rnd, X, Y, ppm, T)
+    cx, cy, r = d["trou"]
+    s = -d["fleche"]
+    e = [(cx + (r + 0.24) * math.cos(a), cy + (r + 0.24) * math.sin(a)) for a in np.linspace(0.6, 0.6 + 6.283 + 0.5, 26)]
+    f = [ml((cx - s * 0.84, cy - 0.52), (cx - s * 0.86, cy + 0.42), t=0.008), ml((cx - s * 0.62, cy + 0.12), (cx - s * 0.86, cy + 0.46), (cx - s * 1.10, cy + 0.14), t=0.006)]
+    bombe(i, rng, rnd, X, Y, ppm, [(main_levee(rnd, e, 1, 0.012), L)] + [(q, L) for q in f])
+
+
+def sol(petit=False, variante=None):
     """Terrain et rue : rapiéçages aux bords nets, joints de bitume, fissures le long des bords, usure du passage"""
-    d = json.load(open(SOL_JSON, encoding="utf-8"))
+    d = json.load(open(SOL_JSON if variante is None else SOL_JSON.replace("sol.json", f"sol_{variante}.json"), encoding="utf-8"))
     x0, x1, y0, y1 = d["zone"]                       # mètres ; le haut de l'image = y1
-    ppm = 102.4 if petit else 204.8
+    ppm = d.get("ppm", 204.8) / (2 if petit else 1)
     w, h = round((x1 - x0) * ppm), round((y1 - y0) * ppm)
     rng, rnd = graine("sol"), random.Random("sol")
     X, Y = (lambda x: (x - x0) * ppm), (lambda y: (y1 - y) * ppm)
-    fx, fy = d["terrain"]
+    if variante is None:
+        fx, fy = d["terrain"]
+        dist = lambda x, y: np.minimum(fx - np.abs(x), fy - np.abs(y))
+    else:                                            # terrain à N côtés : distance au bord, positive dedans
+        N_ = [(math.cos(math.radians(c["angle"])), math.sin(math.radians(c["angle"])), c["a"]) for c in d["cotes"]]
+
+        def dist(x, y):
+            m = N_[0][2] - (x * N_[0][0] + y * N_[0][1])
+            for nx, ny, a in N_[1:]:
+                m = np.minimum(m, a - (x * nx + y * ny))
+            return m
     val = _goudron(rng, rnd, h, w, ppm, False)
     fond = feuille(h, w, (0.520, 0.505, 0.480))      # rue
     xx = (np.arange(w, dtype=np.float32) / ppm + x0)[None, :]
     yy = (y1 - np.arange(h, dtype=np.float32) / ppm)[:, None]
     # Terrain : usé jusqu'au gris clair, avec un bord mangé au lieu d'une ligne droite
-    bord = np.minimum(fx - np.abs(xx), fy - np.abs(yy))
+    bord = dist(xx, yy).astype(np.float32)
     onde = fbm(rng, h, w, 32, 16, 4, False)
     use = net(bord + (onde - 0.5) * 0.45, -0.02, 0.012)
     pose(fond, use, (0.660, 0.640, 0.605))
@@ -558,7 +606,7 @@ def sol(petit=False):
     for xa, xb, ya, yb, age in d["rapiecages"]:
         if xb < x0 or xa > x1 or yb < y0 or ya > y1:
             continue
-        dedans = abs((xa + xb) / 2) < fx and abs((ya + yb) / 2) < fy
+        dedans = dist((xa + xb) / 2, (ya + yb) / 2) > 0
         # bord scié mais mangé : le contour ondule d'un ou deux centimètres
         coins = [(xa, ya), (xb, ya), (xb, yb), (xa, yb)]
         pts = []
@@ -601,7 +649,7 @@ def sol(petit=False):
     # Fissures : longues dans la rue, rares et fines sur le terrain
     for _ in range(46):
         x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
-        t = abs(x) < fx + 0.3 and abs(y) < fy + 0.3
+        t = dist(x, y) > -0.3
         if t and rnd.random() < 0.55:
             continue
         L = rnd.uniform(0.6, 1.6) if t else rnd.uniform(1.0, 3.6)
@@ -621,22 +669,24 @@ def sol(petit=False):
         marque.trait([(X(a[0]), Y(a[1])), (X(b[0]), Y(b[1]))], 0.11 * ppm)
     m = marque.fin() * net(fbm(rng, h, w, 90, 45, 4, False), 0.50, 0.03)
     i = fond * val * np.asarray((0.835, 0.845, 0.85), np.float32)      # gris moyen (le soleil de la scène le réchauffe) : les ratons se détachent dessus
+    hors = 1 - use
+    if variante is not None:                         # la rue continue sous le terrain élargi : ni marquage ni bitume dessus
+        m = m * hors
     pose(i, m, (0.80, 0.775, 0.70), 0.62)
-    j = joint.fin()
+    j = joint.fin() if variante is None else joint.fin() * hors
     pose(i, j, (0.285, 0.28, 0.278), 0.92)
     # Taches : huile qui a goutté, auréoles d'eau séchée, chewing-gums
     a = fbm(rng, h, w, 44, 22, 5, False)
-    hors = 1 - use
     pose(i, net(a, 0.90) * hors, (0.40, 0.385, 0.365), 0.55)
     pose(i, (net(a, 0.80) - net(a, 0.812)) * hors, (0.43, 0.41, 0.385), 0.45)
     g = Encre(h, w, False, 1)
     for _ in range(420):
         x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
-        if abs(x) < fx and abs(y) < fy:
+        if dist(x, y) > 0:
             continue
         g.point(X(x), Y(y), rnd.uniform(0.010, 0.026) * ppm, plat=rnd.uniform(0.6, 1))
     pose(i, g.fin(), (0.79, 0.77, 0.73), 0.75)
-    terrain_bombe(i, d, graine("bombe"), random.Random("bombe"), X, Y, ppm)
+    (terrain_bombe if variante is None else terrain_cotes)(i, d, graine("bombe"), random.Random("bombe"), X, Y, ppm)
     # Encre des fissures, avec un liseré clair d'un côté : la lèvre de la fissure prend le soleil
     e = encre.fin()
     dec = max(1, round(0.008 * ppm))
@@ -645,7 +695,8 @@ def sol(petit=False):
     pose(i, e, (0.225, 0.215, 0.205), 0.84)
     i = np.clip(i, 0, 1)
     coupe = round((y1 - d["coupe"]) * ppm)          # deux fichiers : le terrain (détaillé) et le haut de la rue
-    return {"Sol_Bas": i[:coupe], "Sol_Haut": i[coupe:]}
+    fin = "" if variante is None else "_" + variante
+    return {"Sol_Bas" + fin: i[:coupe], "Sol_Haut" + fin: i[coupe:]}
 
 
 # ------------------------------------------------------------------------------------------------ décalques (RVBA)
@@ -751,28 +802,31 @@ def ecrire(nom, a):
     if nom in A_LA_MAIN:
         return f"{nom} : gardée (repeinte à la main)"
     a = (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
-    if nom == "Sol_Haut" and a.shape[1] > 2048:
-        a = np.asarray(Image.fromarray(a).resize((2048, 2048), Image.LANCZOS))
+    if nom.startswith("Sol_Haut") and a.shape[1] > 2048:
+        a = np.asarray(Image.fromarray(a).resize((2048, round(a.shape[0] * 2048 / a.shape[1])), Image.LANCZOS))
     Image.fromarray(a).save(os.path.join(SORTIE, nom + ".png"), compress_level=6)
     l = a[::4, ::4, :3] / 255
     return f"{nom} {a.shape[1]}x{a.shape[0]} moyenne {np.where(l <= 0.04045, l / 12.92, ((l + 0.055) / 1.055) ** 2.4).mean():.3f}"
 
 
 def tache(nom):
-    if nom == "Sol":
-        return "\n".join(ecrire(k, v) for k, v in sol().items())
+    if nom.startswith("Sol"):                        # « Sol » ou « Sol:<mode> »
+        return "\n".join(ecrire(k, v) for k, v in sol(variante=nom.partition(":")[2] or None).items())
     return ecrire(nom, {**MATIERES, **DECALQUES}[nom]())
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--seulement", default="")
+    p.add_argument("--variante", default="", help="modes séparés par des virgules : ne peint que leurs sols")
     p.add_argument("--matieres", action="store_true", help="peint aussi les matières T_* (inutiles en couleurs unies)")
     args = p.parse_args()
     os.makedirs(SORTIE, exist_ok=True)
     noms = [*(MATIERES if args.matieres else ()), *DECALQUES] + (["Sol"] if os.path.exists(SOL_JSON) else [])
     if args.seulement:
         noms = [n for n in noms if any(q.lower() in n.lower() for q in args.seulement.split(","))]
+    if args.variante:
+        noms = ["Sol:" + v for v in args.variante.split(",")]
     noms.sort(key=lambda n: n != "Sol")              # le plus long d'abord
     infos = os.path.join(SORTIE, "textures.json")      # moyennes (linéaires), pour que habiller.py compense l'assombrissement
     moy = json.load(open(infos, encoding="utf-8")) if os.path.exists(infos) else {}

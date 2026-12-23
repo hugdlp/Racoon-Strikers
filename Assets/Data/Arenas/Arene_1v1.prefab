@@ -691,6 +691,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Assets.Scripts.Match.ArenaDefinition
   displayName: Arene_1v1 (1v1)
+  preview: {fileID: 2800000, guid: d6e15a20871270d46992c6401cfc59ad, type: 3}
   goals:
   - goal: {fileID: 4076867831008078382}
     spawnPoints:
